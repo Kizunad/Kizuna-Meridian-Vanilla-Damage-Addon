@@ -52,7 +52,8 @@ public final class BlockedAttackBridge {
     }
 
     static void observeDamage(VanillaDamageFabric.DamageEvent event) {
-        LOGGER.info("damage target={} attacker={} guarded={} dose={}", event.target().getStringUUID(),
+        // 每次受伤都会走到这里；排查格挡回传时再开 debug，正式日志不刷屏。
+        LOGGER.debug("damage target={} attacker={} guarded={} dose={}", event.target().getStringUUID(),
                 event.attacker() == null ? "none" : event.attacker().getStringUUID(),
                 event.input().guarded().isPresent(), event.input().damageAfterEffects());
         if (event.input().guarded().isPresent()) {
@@ -93,11 +94,11 @@ public final class BlockedAttackBridge {
 
     private static boolean submit(LivingEntity target, LivingEntity attacker,
                                   DamageSource damage, BlockedAttackSource source, String eventId) {
-        LOGGER.info("submit source={} target={} attacker={}", source,
+        LOGGER.debug("submit source={} target={} attacker={}", source,
                 target == null ? "none" : target.getStringUUID(),
                 attacker == null ? "none" : attacker.getStringUUID());
         if (attacker == null || attacker.level().isClientSide()) {
-            LOGGER.info("submit rejected missing attacker or client");
+            LOGGER.debug("submit rejected missing attacker or client");
             return false;
         }
         try {
@@ -113,10 +114,10 @@ public final class BlockedAttackBridge {
             TechniqueService.BlockedAttackObservation observation = new TechniqueService.BlockedAttackObservation(
                     attacker.getUUID(), event.eventId(), event.source(), event.blockedMillis());
             boolean recorded = TechniqueFabric.service().recordBlockedAttack(observation);
-            LOGGER.info("submit recorded={} source={} attacker={}", recorded, source, attacker.getStringUUID());
+            LOGGER.debug("submit recorded={} source={} attacker={}", recorded, source, attacker.getStringUUID());
             return recorded;
         } catch (RuntimeException rejected) {
-            LOGGER.info("submit rejected source={} attacker={} reason={}", source, attacker.getStringUUID(),
+            LOGGER.debug("submit rejected source={} attacker={} reason={}", source, attacker.getStringUUID(),
                     rejected.toString());
             return false;
         }
