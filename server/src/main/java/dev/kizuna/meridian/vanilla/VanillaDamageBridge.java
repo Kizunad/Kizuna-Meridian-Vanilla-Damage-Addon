@@ -710,22 +710,46 @@ public final class VanillaDamageBridge {
     }
 
     private Optional<Binding> inspect(String subjectId) {
-        // 查询所有宿主以检查唯一归属；拒绝和未绑定有不同含义，不能静默换账本。
-        String requestId = UUID.randomUUID().toString();
-        var request = HealthHostRequest.newBuilder().setProtocolVersion(1).setRequestId(requestId)
-                .setSubjectId(subjectId).setInspect(true).build();
+        // 查询所有宿主以检查唯一归属；拒绝和未绑定有不同含义，不能静默换账本。读身体直接拿对象，不过字节。
         Binding binding = null;
         for (BodyHealthHost host : hosts) {
-            HealthHostResponse response = exchange(host, request);
-            if (response.hasUnbound()) {
+            Optional<BodySnapshot> body;
+            try {
+                body = host.inspect(subjectId);
+            } catch (BodyHealthHost.Rejected rejected) {
+                throw VanillaDamageErrors.hostRejected(rejected.code());
+            }
+            if (body.isEmpty()) {
                 continue;
             }
             if (binding != null) {
                 throw VanillaDamageErrors.hostRejected(VanillaDamageErrors.DUPLICATE_HOST);
             }
-            binding = new Binding(host, response.getBody());
+            binding = new Binding(host, body.get());
         }
         return Optional.ofNullable(binding);
+    }
+
+    /** 已提交的身体：问各宿主的 committed，不推进时间、不建身；没有宿主认领时为空。 */
+    public Optional<BodySnapshot> committedBody(String subjectId) {
+        // 只读已有快照，归属检查同 inspect：两个宿主都认领就是错。
+        Optional<BodySnapshot> found = Optional.empty();
+        for (BodyHealthHost host : hosts) {
+            Optional<BodySnapshot> body;
+            try {
+                body = host.committed(subjectId);
+            } catch (BodyHealthHost.Rejected rejected) {
+                throw VanillaDamageErrors.hostRejected(rejected.code());
+            }
+            if (body.isEmpty()) {
+                continue;
+            }
+            if (found.isPresent()) {
+                throw VanillaDamageErrors.hostRejected(VanillaDamageErrors.DUPLICATE_HOST);
+            }
+            found = body;
+        }
+        return found;
     }
 
     private BodySnapshot apply(String subjectId, Binding binding, BodyCommand.Builder command) {

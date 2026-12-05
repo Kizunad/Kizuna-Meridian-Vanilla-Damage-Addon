@@ -17,7 +17,7 @@ python3 scripts/check_docs.py
 Technique 功法库是本附属的硬依赖：命中后的[受击僵直](Damage-Rules.md#受击僵直)直接调用 `TechniqueFabric.service().stagger`。功法库与框架一样在 settings 中以源码组合（`includeSource`，替换键用功法工程的真实坐标 `dev.kizuna.meridian.technique:*`，与依赖声明一致），编译与开发运行使用其 fabric、server、shared 工程的当前输出，相邻仓库缺失时组合构建直接报错；`fabric.mod.json` 声明 `meridian_technique`。Damage 源码不依赖具体功法实现。
 
 服务端主线程可通过 `VanillaDamageFabric.existingMobBody(mob)` 读取宿主已提交或已从存档载入的快照。
-宿主通过 `registerMobBodyReader` 提供读取器。实体没有属于自己的快照时结果为空。读取不触发健康查询、建身或结算。
+它问各健康宿主的 `BodyHealthHost.committed`，实体没有属于自己的快照时结果为空。读取不推进时间、不建身、不结算；身体没变时宿主返回同一个对象。
 
 AI 预估用两个只读入口，不查询宿主、不提交做功：`VanillaDamageFabric.preferences()` 返回已校验的整份规则（例如 `stagger().millis(...)` 估算一击能否造成僵直），`VanillaDamageFabric.estimateStrikeCoefficient(snapshot, entity, grip)` 用调用方已有的攻击者快照按[肌力系数](Damage-Rules.md)同一公式与夹取给出系数。虚脱由宿主在真实做功时判定，预估不包含这一项。
 
@@ -101,7 +101,8 @@ Healing 初始化时登记自己的伤害上下文，Damage 源码与编译产�
 资源、任务和疲劳均不改变；不会预言后续受伤、做功或新加曲线。功法起手已经登记的未来曲线可直接
 参与预估。实际撒放仍调用当前查询，不能把未来预估缓存作为实际初速系数。
 
-`VanillaDamageFabric.inspectBody(entity)` 只读返回唯一宿主的当前身体快照或无身体结果。
+`VanillaDamageFabric.inspectBody(entity)` 只读返回唯一宿主的当前身体快照或无身体结果。它调各宿主的
+`BodyHealthHost.inspect`（推进到当前世界时钟，首次查询可能建身），不编解码。
 需要预估功法自身尚未登记的修正时，内容宿主可以在该不可变快照上构造候选，随后调用同一
 `VanillaDamageFabric.armCoefficientAt(candidate, arm, elapsedMillis)`。此重载复用
 `MuscleRules.armCoefficientAt`，调用方无需依赖 Damage 的内部配置类型；候选不得提交，
