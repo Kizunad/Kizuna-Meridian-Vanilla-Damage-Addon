@@ -7,6 +7,7 @@ import dev.kizuna.meridian.protocol.MeridianProtocol;
 import dev.kizuna.meridian.protocol.pb.HealthHostMessages.HealthHostResponse;
 import dev.kizuna.meridian.protocol.pb.BodyMessages;
 import dev.kizuna.meridian.protocol.pb.HealthMessages.DamageKind;
+import dev.kizuna.meridian.vanilla.fabric.DamageEquipmentOverrides;
 import dev.kizuna.meridian.vanilla.fabric.VanillaDamageTypeTags;
 import dev.kizuna.meridian.vanilla.fabric.VanillaDamageFabric;
 import dev.kizuna.meridian.vanilla.fabric.VanillaStrikeContext;
@@ -59,6 +60,8 @@ import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.GameType;
 
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -97,6 +100,26 @@ public final class DamageGameTest implements BodyHealthHost {
     private static final double EPSILON = 1e-5;
     private static final float CHEST_ARMOR = 8;
     private static final float CHEST_TOUGHNESS = 2;
+    private static final double IRON_CHEST_ARMOR = 6;
+    private static final double ARM_GUARD_ARMOR = 3;
+    private static final double WORN_GUARD_DURABILITY = 0.25;
+    /** 测试用臂甲：只认「臂」这一处（原版槽为空）的询问，按玩家 UUID 给值。 */
+    private static final Map<UUID, VanillaDamageFabric.LocalArmor> ARM_GUARDS = new ConcurrentHashMap<>();
+
+    static {
+        DamageEquipmentOverrides.register(new DamageEquipmentOverrides.Provider() {
+            @Override
+            public Optional<VanillaDamageFabric.LocalArmor> armor(LivingEntity target, String part,
+                                                                 Optional<EquipmentSlot> slot) {
+                return slot.isPresent() ? Optional.empty() : Optional.ofNullable(ARM_GUARDS.get(target.getUUID()));
+            }
+
+            @Override
+            public Optional<VanillaDamageFabric.WeaponDamageCap> weapon(VanillaDamageFabric.DamageProvider source) {
+                return Optional.empty();
+            }
+        });
+    }
     private static final int ATTACK_COOLDOWN_TICKS = 20;
     private static final int STATUS_DURATION_TICKS = 20;
     private static final int ATTACKER_OFFSET = 6;
@@ -573,6 +596,43 @@ public final class DamageGameTest implements BodyHealthHost {
                 context.getLevel().damageSources().mobAttack(null), CHEST_ARMOR, CHEST_TOUGHNESS);
         assertClose(context, losses[1], reduced, "本次护甲倍数为 1 时胸甲应照常减伤");
         context.succeed();
+    }
+
+    @GameTest(maxTicks = DEFAULT_TIMEOUT)
+    public void armGuardReplacesBodyArmorOnUpperArmAndWearsDown(GameTestHelper context) {
+        // 上臂归「臂」：没有臂甲时身甲照旧保护（回退），穿了臂甲改用臂甲自己的值，磨损按耐久曲线打折。
+        var attacker = context.spawn(UNBOUND_MOB, ATTACKER_OFFSET, SPAWN_Y, ATTACKER_OFFSET);
+        DamageSource source = context.getLevel().damageSources().mobAttack(attacker);
+        double bare = upperArmLoss(context, attacker, false, null);
+        double chest = upperArmLoss(context, attacker, true, null);
+        var guard = new VanillaDamageFabric.LocalArmor(ARM_GUARD_ARMOR, 0, OptionalDouble.of(1));
+        double guarded = upperArmLoss(context, attacker, true, guard);
+        double worn = upperArmLoss(context, attacker, true,
+                new VanillaDamageFabric.LocalArmor(ARM_GUARD_ARMOR, 0, OptionalDouble.of(WORN_GUARD_DURABILITY)));
+        var player = context.makeMockPlayer(GameType.SURVIVAL);
+        assertClose(context, chest, CombatRules.getDamageAfterAbsorb(player, STRIKE_DAMAGE, source,
+                (float) IRON_CHEST_ARMOR, 0), "没有臂甲时上臂应由铁胸甲保护，bare=" + bare);
+        assertClose(context, guarded, CombatRules.getDamageAfterAbsorb(player, STRIKE_DAMAGE, source,
+                (float) ARM_GUARD_ARMOR, 0), "穿了臂甲上臂应只按臂甲算，chest=" + chest);
+        context.assertTrue(guarded < worn && worn < bare,
+                "磨损的臂甲应比完好的弱、仍比光身强，guarded=" + guarded + " worn=" + worn + " bare=" + bare);
+        context.succeed();
+    }
+
+    private static double upperArmLoss(GameTestHelper context, Mob attacker, boolean ironChest,
+                                       VanillaDamageFabric.LocalArmor guard) {
+        var player = context.makeMockPlayer(GameType.SURVIVAL);
+        bind(player, "human:adult", "right_upper_arm", ARMORED_CHEST_HP);
+        if (ironChest) {
+            player.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.IRON_CHESTPLATE));
+        }
+        if (guard != null) {
+            ARM_GUARDS.put(player.getUUID(), guard);
+        }
+        player.tick();
+        player.hurtServer(context.getLevel(), player.damageSources().mobAttack(attacker), STRIKE_DAMAGE);
+        ARM_GUARDS.remove(player.getUUID());
+        return ARMORED_CHEST_HP - body(player).partStates().get(0).hp();
     }
 
     @GameTest(maxTicks = DEFAULT_TIMEOUT)

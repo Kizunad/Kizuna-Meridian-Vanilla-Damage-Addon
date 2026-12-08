@@ -12,9 +12,10 @@ import java.util.OptionalDouble;
 
 /** 单件护甲的覆盖与减伤规则；装备读取由 Minecraft 宿主负责。 */
 public final class ArmorRules {
-    public enum Slot { HEAD, CHEST, LEGS, FEET }
+    public enum Slot { HEAD, CHEST, LEGS, FEET, ARMS }
 
     private final Map<String, Map<String, Slot>> coverage;
+    private final Map<String, Map<String, Slot>> fallback;
     private final double damageDivisorBase;
     private final double toughnessDivisor;
     private final double minimumArmorFraction;
@@ -23,12 +24,14 @@ public final class ArmorRules {
     private final double maximumReductionRatio;
     private final List<DurabilityPoint> durabilityCurve;
 
-    private ArmorRules(Map<String, Map<String, Slot>> coverage, double damageDivisorBase,
+    private ArmorRules(Map<String, Map<String, Slot>> coverage, Map<String, Map<String, Slot>> fallback,
+                       double damageDivisorBase,
                        double toughnessDivisor, double minimumArmorFraction,
                        double effectiveArmorCap, double reductionDivisor,
                        double maximumReductionRatio, List<DurabilityPoint> durabilityCurve) {
         // 参数在启动时校验并固定，伤害期间只读取本次命中的单件装备。
         this.coverage = Map.copyOf(coverage);
+        this.fallback = Map.copyOf(fallback);
         this.damageDivisorBase = damageDivisorBase;
         this.toughnessDivisor = toughnessDivisor;
         this.minimumArmorFraction = minimumArmorFraction;
@@ -65,37 +68,63 @@ public final class ArmorRules {
         var effective = defaults.tables(templates, "armor.coverage", VanillaDamageErrors.ARMOR_COVERAGE);
         for (var entry : effective.entrySet()) {
             String templateId = entry.getKey();
-            TomlTable slots = entry.getValue();
             if (templateId.isBlank()) {
                 throw VanillaDamageErrors.invalidConfig(VanillaDamageErrors.ARMOR_COVERAGE);
             }
-            var coveredParts = new HashMap<String, Slot>();
-            for (String slotName : slots.keySet()) {
-                Slot slot = switch (slotName) {
-                    case "head" -> Slot.HEAD;
-                    case "chest" -> Slot.CHEST;
-                    case "legs" -> Slot.LEGS;
-                    case "feet" -> Slot.FEET;
-                    default -> throw VanillaDamageErrors.invalidConfig(VanillaDamageErrors.ARMOR_SLOT + ": " + slotName);
-                };
-                if (!(slots.get(slotName) instanceof TomlArray parts)) {
-                    throw VanillaDamageErrors.invalidConfig(VanillaDamageErrors.ARMOR_COVERAGE);
-                }
-                for (int index = 0; index < parts.size(); index++) {
-                    if (!(parts.get(index) instanceof String partId) || partId.isBlank()
-                            || coveredParts.putIfAbsent(partId, slot) != null) {
-                        throw VanillaDamageErrors.invalidConfig(VanillaDamageErrors.ARMOR_COVERAGE);
-                    }
-                }
-            }
-            coverage.put(templateId, Map.copyOf(coveredParts));
+            coverage.put(templateId, slotTable(entry.getValue(), VanillaDamageErrors.ARMOR_COVERAGE));
         }
-        return new ArmorRules(coverage, base, toughness, minimum, cap, divisor, maximumReduction, durabilityCurve);
+
+        // 回退表可省，随模板继承；只在命中部位归「臂」且没有臂甲时才查，回退槽不能再是「臂」。
+        var fallback = new HashMap<String, Map<String, Slot>>();
+        TomlTable fallbackTemplates = table.get("fallback") instanceof TomlTable configured ? configured : null;
+        if (fallbackTemplates == null && table.get("fallback") != null) {
+            throw VanillaDamageErrors.invalidConfig(VanillaDamageErrors.ARMOR_FALLBACK);
+        }
+        var fallbackTables = defaults.tables(fallbackTemplates, "armor.fallback",
+                VanillaDamageErrors.ARMOR_FALLBACK);
+        for (var entry : fallbackTables.entrySet()) {
+            Map<String, Slot> parts = slotTable(entry.getValue(), VanillaDamageErrors.ARMOR_FALLBACK);
+            if (parts.containsValue(Slot.ARMS)) {
+                throw VanillaDamageErrors.invalidConfig(VanillaDamageErrors.ARMOR_FALLBACK);
+            }
+            fallback.put(entry.getKey(), parts);
+        }
+        return new ArmorRules(coverage, fallback, base, toughness, minimum, cap, divisor, maximumReduction, durabilityCurve);
     }
 
     public Optional<Slot> coveredSlot(String templateId, String partId) {
         // 未登记的生物或改造新增部位没有默认覆盖，不借用人体的装备规则。
         return Optional.ofNullable(coverage.getOrDefault(templateId, Map.of()).get(partId));
+    }
+
+    public Optional<Slot> fallbackSlot(String templateId, String partId) {
+        // 归「臂」的部位没有臂甲时改由此槽保护；没有配置回退就不受保护。
+        return Optional.ofNullable(fallback.getOrDefault(templateId, Map.of()).get(partId));
+    }
+
+    private static Map<String, Slot> slotTable(TomlTable slots, String diagnostic) {
+        // 一个模板的同一部位只归一个槽位，避免重叠配置偷偷叠加多件护甲。
+        var coveredParts = new HashMap<String, Slot>();
+        for (String slotName : slots.keySet()) {
+            Slot slot = switch (slotName) {
+                case "head" -> Slot.HEAD;
+                case "chest" -> Slot.CHEST;
+                case "legs" -> Slot.LEGS;
+                case "feet" -> Slot.FEET;
+                case "arms" -> Slot.ARMS;
+                default -> throw VanillaDamageErrors.invalidConfig(VanillaDamageErrors.ARMOR_SLOT + ": " + slotName);
+            };
+            if (!(slots.get(List.of(slotName)) instanceof TomlArray parts)) {
+                throw VanillaDamageErrors.invalidConfig(diagnostic);
+            }
+            for (int index = 0; index < parts.size(); index++) {
+                if (!(parts.get(index) instanceof String partId) || partId.isBlank()
+                        || coveredParts.putIfAbsent(partId, slot) != null) {
+                    throw VanillaDamageErrors.invalidConfig(diagnostic);
+                }
+            }
+        }
+        return Map.copyOf(coveredParts);
     }
 
     public double remainingDamage(double damageHp, double armor, double toughness,

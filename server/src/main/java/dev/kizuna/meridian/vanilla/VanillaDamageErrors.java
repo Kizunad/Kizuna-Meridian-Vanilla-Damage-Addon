@@ -43,7 +43,8 @@ public final class VanillaDamageErrors {
     public static final String ROLL = "随机值必须在 [0, 1) 内";
     public static final String ARMOR_FORMULA = "armor.formula 必须声明 toughness 公式与合法系数，护甲上限不得超过减伤分母";
     public static final String ARMOR_COVERAGE = "armor.coverage 必须按模板和装备槽声明不重复的部位字符串数组";
-    public static final String ARMOR_SLOT = "护甲槽只允许 head、chest、legs、feet";
+    public static final String ARMOR_SLOT = "护甲槽只允许 head、chest、legs、feet、arms";
+    public static final String ARMOR_FALLBACK = "armor.fallback 按模板给部位指定 head、chest、legs 或 feet 一槽，不能是 arms";
     public static final String ARMOR_INPUT = "护甲伤害、护甲值与韧性必须是有限非负数";
     public static final String ARMOR_REDUCTION_CAP = "armor.maximum_reduction_ratio 必须是 [0, 1] 内的有限数，表示最终护甲减免比例上限";
     public static final String ARMOR_DURABILITY_CURVE = "armor.durability_curve 至少需要两个 [剩余耐久比例, 系数] 点，数值须在 [0, 1]，耐久严格递增并覆盖 0 到 1，系数不得递减";

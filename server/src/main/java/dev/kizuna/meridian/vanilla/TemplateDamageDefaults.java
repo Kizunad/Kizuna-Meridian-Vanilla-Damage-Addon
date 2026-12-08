@@ -11,14 +11,16 @@ import org.tomlj.TomlTable;
 /**
  * 附属登记的伤害默认值，服主配置里写了的整段优先。两类：
  * <ul>
- *   <li>模板的四段（护甲覆盖、解剖分组、守式、瞄准）。可以照随包里某个模板整套借用（部位 ID 相同的派生模板），
+ *   <li>模板的四段（护甲覆盖、解剖分组、守式、瞄准），外加可省的护甲回退段。可以照随包里某个模板整套借用（部位 ID 相同的派生模板），
  *       也可以由附属自带一份 TOML（部位是自己的，比如四足兽）；自带的哪段没写，这个模板就没有那段。</li>
  *   <li>攻击者的分组权重：附属新加的生物作为攻击者时打哪儿。</li>
  * </ul>
  */
 public final class TemplateDamageDefaults {
     private static final List<String> SECTIONS = List.of("armor.coverage", "anatomies", "guard", "aims");
-    private static final List<String> OWN_SECTIONS = List.of("armor.coverage", "anatomies", "guard", "aims", "muscle");
+    private static final List<String> OPTIONAL_SECTIONS = List.of("armor.fallback");
+    private static final List<String> OWN_SECTIONS = List.of(
+            "armor.coverage", "armor.fallback", "anatomies", "guard", "aims", "muscle");
     private static final Set<String> OWN_ROOTS = Set.of("armor", "anatomies", "guard", "aims", "muscle");
     private static final double MAX_WEIGHT = 1000;
     private final Map<String, Map<String, TomlTable>> additions = new HashMap<>();
@@ -38,6 +40,13 @@ public final class TemplateDamageDefaults {
             }
             sections.put(section, table);
         }
+        for (String section : OPTIONAL_SECTIONS) {
+            var optional = bundled.getTable(section);
+            var table = optional == null ? null : optional.getTable(List.of(source));
+            if (table != null) {
+                sections.put(section, table);
+            }
+        }
         add(template, sections);
     }
 
@@ -50,7 +59,7 @@ public final class TemplateDamageDefaults {
      * [aims]
      * head_neck = ["head", "neck"]
      * </pre>
-     * 可写的段：{@code anatomies}（必写）、{@code aims}、{@code guard}、{@code armor.coverage}，
+     * 可写的段：{@code anatomies}（必写）、{@code aims}、{@code guard}、{@code armor.coverage}、{@code armor.fallback}（写了就得同时写 coverage），
      * 以及 {@code muscle}（本模板的出手肌肉：tissue_tag、left_parts、right_parts、leg_tissue_tag、left_leg、right_leg，
      * 同服主的 {@code [muscle.templates."模板"]}）；没写的段这个模板就没有，muscle 没写就用全局人体那份。
      * 内容和服主配置同一套校验，在伤害配置安装时进行。
@@ -71,7 +80,8 @@ public final class TemplateDamageDefaults {
             }
         }
         var armor = parsed.getTable("armor");
-        if (armor != null && !armor.keySet().equals(Set.of("coverage"))) {
+        if (armor != null && !armor.keySet().equals(Set.of("coverage"))
+                && !armor.keySet().equals(Set.of("coverage", "fallback"))) {
             throw VanillaDamageErrors.invalidConfig(VanillaDamageErrors.TEMPLATE_DEFAULT + ": " + template + ": armor");
         }
         var sections = new HashMap<String, TomlTable>();
@@ -118,6 +128,7 @@ public final class TemplateDamageDefaults {
     }
 
     Map<String, TomlTable> tables(TomlTable configured, String section, String error) {
+        // 可省段的来源没写就不继承，配置文件没写（configured 为空）只剩继承；必备段在登记时已确认来源有。
         var tables = new HashMap<String, TomlTable>();
         additions.forEach((template, defaults) -> {
             var table = defaults.get(section);
@@ -125,6 +136,9 @@ public final class TemplateDamageDefaults {
                 tables.put(template, table);
             }
         });
+        if (configured == null) {
+            return tables;
+        }
         for (String template : configured.keySet()) {
             if (!(configured.get(List.of(template)) instanceof TomlTable table)) {
                 throw VanillaDamageErrors.invalidConfig(error + ": " + template);

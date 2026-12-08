@@ -404,6 +404,12 @@ public final class VanillaDamageBridge {
                     binding.body().getTemplate().getId(), hit.getPartId()));
         }
 
+        public Optional<ArmorRules.Slot> fallbackSlot() {
+            // 归「臂」的部位没有臂甲时由哪一槽接手，按身体模板查。
+            return target.flatMap(hit -> preferences.armor().fallbackSlot(
+                    binding.body().getTemplate().getId(), hit.getPartId()));
+        }
+
         public Optional<HealthTarget> target() {
             // 调试观察方读取已经固定的命中目标，不重新抽取部位。
             return target;

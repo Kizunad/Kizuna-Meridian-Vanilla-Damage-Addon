@@ -20,12 +20,18 @@ minimum_armor_fraction = 0.2
 effective_armor_cap = 20.0
 reduction_divisor = 25.0
 
-# 每个部位至多对应一个槽；前臂、手及新增未登记部位不受普通护甲覆盖。
+# 每个部位至多对应一个槽；新增未登记部位不受普通护甲覆盖。
+# arms 没有原版装备槽，只认附属登记的臂甲（DamageEquipmentOverrides）。
 [armor.coverage."human:adult"]
 head = ["head", "neck"]
-chest = ["chest", "abdomen", "left_upper_arm", "right_upper_arm"]
+chest = ["chest", "abdomen"]
+arms = ["left_upper_arm", "right_upper_arm", "left_forearm", "right_forearm", "left_hand", "right_hand"]
 legs = ["pelvis", "left_thigh", "right_thigh", "left_lower_leg", "right_lower_leg"]
 feet = ["left_foot", "right_foot"]
+
+# 可省。arms 部位没穿臂甲时改由哪一槽保护；上臂照旧归身甲，前臂、手照旧不受保护。
+[armor.fallback."human:adult"]
+chest = ["left_upper_arm", "right_upper_arm"]
 
 # 分组属于此原版适配的内容配置，不向 Framework 写入人体 ID。
 [anatomies."human:adult"]

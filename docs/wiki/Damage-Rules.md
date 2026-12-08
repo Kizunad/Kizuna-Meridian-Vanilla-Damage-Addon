@@ -23,11 +23,14 @@ Human 在这一次身体事务内将命中部位的过量伤害按模板系数�
 | 槽位 | 默认覆盖 |
 |---|---|
 | `head` 头盔 | 头、颈 |
-| `chest` 胸甲 | 胸、腹、左右上臂 |
+| `chest` 胸甲 | 胸、腹 |
+| `arms` 臂甲 | 左右上臂、前臂、手（没有原版槽，只认附属登记的提供方） |
 | `legs` 护腿 | 骨盆、左右大腿和小腿 |
 | `feet` 靴子 | 左右足 |
 
-前臂、手以及新增未登记部位不受普通护甲覆盖。覆盖表按模板独立配置，一个部位最多对应一个槽位；未知模板不套用人体覆盖。
+新增未登记部位不受普通护甲覆盖。覆盖表按模板独立配置，一个部位最多对应一个槽位；未知模板不套用人体覆盖。
+
+`arms` 部位命中时先问 `DamageEquipmentOverrides` 的提供方（原版槽参数为空）。没有提供方认领时，按可省的 `[armor.fallback]` 改由回退槽保护：默认左右上臂回退给胸甲，和加入 `arms` 之前一样；前臂、手没有回退，照旧不受保护。回退段和覆盖段一样随 `registerTemplateDefaults` 继承，回退槽不能是 `arms`。提供方返回的 `LocalArmor` 可带剩余耐久比例，带了就和原版护甲一样按耐久曲线打折。
 
 ```toml
 [armor]
@@ -46,9 +49,13 @@ reduction_divisor = 25.0
 
 [armor.coverage."human:adult"]
 head = ["head", "neck"]
-chest = ["chest", "abdomen", "left_upper_arm", "right_upper_arm"]
+chest = ["chest", "abdomen"]
+arms = ["left_upper_arm", "right_upper_arm", "left_forearm", "right_forearm", "left_hand", "right_hand"]
 legs = ["pelvis", "left_thigh", "right_thigh", "left_lower_leg", "right_lower_leg"]
 feet = ["left_foot", "right_foot"]
+
+[armor.fallback."human:adult"]
+chest = ["left_upper_arm", "right_upper_arm"]
 ```
 
 公式以数值参数配置，不执行任意脚本。设换算后的身体伤害为 `D`，单件护甲值为 `A`，韧性为 `T`：

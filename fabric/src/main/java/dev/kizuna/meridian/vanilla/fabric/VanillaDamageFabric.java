@@ -290,12 +290,18 @@ public final class VanillaDamageFabric implements ModInitializer {
         }
     }
 
-    /** 一次伤害对命中部位使用的护甲与韧性。 */
-    public record LocalArmor(double armor, double toughness) {
+    /** 一次伤害对命中部位使用的护甲与韧性；剩余耐久比例为空表示不按耐久折算。 */
+    public record LocalArmor(double armor, double toughness, OptionalDouble remainingDurability) {
         public LocalArmor {
-            if (!Double.isFinite(armor) || armor < 0 || !Double.isFinite(toughness) || toughness < 0) {
+            if (!Double.isFinite(armor) || armor < 0 || !Double.isFinite(toughness) || toughness < 0
+                    || remainingDurability.isPresent() && !(remainingDurability.getAsDouble() >= 0
+                    && remainingDurability.getAsDouble() <= 1)) {
                 throw new IllegalArgumentException(VanillaDamageErrors.DAMAGE);
             }
+        }
+
+        public LocalArmor(double armor, double toughness) {
+            this(armor, toughness, OptionalDouble.empty());
         }
     }
 
@@ -570,17 +576,22 @@ public final class VanillaDamageFabric implements ModInitializer {
 
     public static Optional<EquipmentSlot> coveredEquipmentSlot(BodyMessages.BodySnapshot body, String partId) {
         // 用实际身体模板和当前 Damage 配置决定装备覆盖，药效不复制人体覆盖表。
-        return preferences().armor().coveredSlot(body.getTemplate().getId(), partId)
-                .map(VanillaDamageFabric::equipmentSlot);
+        // 归「臂」的部位没有原版槽，按回退槽给出，原版装备的腐蚀、点金照旧落到身甲。
+        String templateId = body.getTemplate().getId();
+        var armor = preferences().armor();
+        return armor.coveredSlot(templateId, partId).flatMap(slot -> slot == ArmorRules.Slot.ARMS
+                ? armor.fallbackSlot(templateId, partId) : Optional.of(slot))
+                .flatMap(VanillaDamageFabric::equipmentSlot);
     }
 
-    private static EquipmentSlot equipmentSlot(ArmorRules.Slot slot) {
-        // 将纯规则槽位映射到原版装备槽，所有调用共享此处。
+    private static Optional<EquipmentSlot> equipmentSlot(ArmorRules.Slot slot) {
+        // 将纯规则槽位映射到原版装备槽，所有调用共享此处；「臂」没有原版槽。
         return switch (slot) {
-            case HEAD -> EquipmentSlot.HEAD;
-            case CHEST -> EquipmentSlot.CHEST;
-            case LEGS -> EquipmentSlot.LEGS;
-            case FEET -> EquipmentSlot.FEET;
+            case HEAD -> Optional.of(EquipmentSlot.HEAD);
+            case CHEST -> Optional.of(EquipmentSlot.CHEST);
+            case LEGS -> Optional.of(EquipmentSlot.LEGS);
+            case FEET -> Optional.of(EquipmentSlot.FEET);
+            case ARMS -> Optional.empty();
         };
     }
 
@@ -932,41 +943,49 @@ public final class VanillaDamageFabric implements ModInitializer {
         }
         String partId = hit.target().orElseThrow().getPartId();
         Optional<ArmorRules.Slot> coveredSlot = hit.coveredSlot();
+        Optional<EquipmentSlot> ownSlot = coveredSlot.flatMap(VanillaDamageFabric::equipmentSlot);
         LocalArmor override = Optional.ofNullable(overrides.get(partId)).orElseGet(() ->
-                DamageEquipmentOverrides.armor(entity, partId, coveredSlot.map(VanillaDamageFabric::equipmentSlot))
-                        .orElse(null));
-        if (coveredSlot.isEmpty()) {
+                DamageEquipmentOverrides.armor(entity, partId, ownSlot).orElse(null));
+        Optional<EquipmentSlot> slot = ownSlot;
+        if (override == null && coveredSlot.filter(ArmorRules.Slot.ARMS::equals).isPresent()) {
+            // 没有臂甲时由回退槽（默认上臂归身甲）照原来那样保护，提供方和原版槽都按回退槽再问一次。
+            Optional<EquipmentSlot> fallback = hit.fallbackSlot().flatMap(VanillaDamageFabric::equipmentSlot);
+            override = fallback.flatMap(value -> DamageEquipmentOverrides.armor(entity, partId, fallback))
+                    .orElse(null);
+            slot = fallback;
+        }
+        if (slot.isEmpty()) {
             if (override == null) {
                 return (float) damage;
             }
-            double overrideMultiplier = hitMultiplier;
             return (float) hit.remainingVanillaDamage(damage,
-                    override.armor() * overrideMultiplier,
-                    override.toughness() * overrideMultiplier,
-                    OptionalDouble.empty());
+                    override.armor() * hitMultiplier,
+                    override.toughness() * hitMultiplier,
+                    override.remainingDurability());
         }
-        EquipmentSlot slot = equipmentSlot(coveredSlot.get());
-        var stack = entity.getItemBySlot(slot);
+        EquipmentSlot equipped = slot.get();
+        var stack = entity.getItemBySlot(equipped);
         boolean hasOverride = override != null;
-        boolean hasVanillaArmor = stack.is(armorTag(slot));
+        boolean hasVanillaArmor = stack.is(armorTag(equipped));
         if (!hasOverride && !hasVanillaArmor) {
             return (float) damage;
         }
-        OptionalDouble remainingDurability = OptionalDouble.empty();
-        if (hasVanillaArmor && stack.isDamageableItem()) {
-            double remainingRatio = 1 - stack.getDamageValue() / (double) stack.getMaxDamage();
-            remainingDurability = OptionalDouble.of(Math.max(0, Math.min(1, remainingRatio)));
-        }
         double armor;
         double toughness;
+        OptionalDouble remainingDurability = OptionalDouble.empty();
         if (hasOverride) {
             armor = override.armor();
             toughness = override.toughness();
+            remainingDurability = override.remainingDurability();
         } else {
-            armor = armorAttribute(stack, slot, Attributes.ARMOR);
-            toughness = armorAttribute(stack, slot, Attributes.ARMOR_TOUGHNESS);
+            armor = armorAttribute(stack, equipped, Attributes.ARMOR);
+            toughness = armorAttribute(stack, equipped, Attributes.ARMOR_TOUGHNESS);
+            if (stack.isDamageableItem()) {
+                double remainingRatio = 1 - stack.getDamageValue() / (double) stack.getMaxDamage();
+                remainingDurability = OptionalDouble.of(Math.max(0, Math.min(1, remainingRatio)));
+            }
         }
-        double multiplier = partArmorMultiplier(entity, partId, slot, stack) * hitMultiplier;
+        double multiplier = partArmorMultiplier(entity, partId, equipped, stack) * hitMultiplier;
         return (float) hit.remainingVanillaDamage(damage,
                 armor * multiplier, toughness * multiplier, remainingDurability);
     }

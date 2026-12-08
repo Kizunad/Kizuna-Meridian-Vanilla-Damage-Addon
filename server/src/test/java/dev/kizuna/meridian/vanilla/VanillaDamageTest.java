@@ -269,11 +269,13 @@ public class VanillaDamageTest {
         // 默认覆盖是独立于怪物偏好的表；未知模板和未覆盖部位不借用全局护甲。
         ArmorRules armor = preferences().armor();
         assertEquals(ArmorRules.Slot.HEAD, armor.coveredSlot("human:adult", "neck").orElseThrow());
-        assertEquals(ArmorRules.Slot.CHEST, armor.coveredSlot("human:adult", "left_upper_arm").orElseThrow());
+        assertEquals(ArmorRules.Slot.ARMS, armor.coveredSlot("human:adult", "left_upper_arm").orElseThrow());
+        assertEquals(ArmorRules.Slot.CHEST, armor.fallbackSlot("human:adult", "left_upper_arm").orElseThrow());
         assertEquals(ArmorRules.Slot.LEGS, armor.coveredSlot("human:adult", "pelvis").orElseThrow());
         assertEquals(ArmorRules.Slot.LEGS, armor.coveredSlot("human:adult", "right_lower_leg").orElseThrow());
         assertEquals(ArmorRules.Slot.FEET, armor.coveredSlot("human:adult", "left_foot").orElseThrow());
-        assertTrue(armor.coveredSlot("human:adult", "left_forearm").isEmpty());
+        assertEquals(ArmorRules.Slot.ARMS, armor.coveredSlot("human:adult", "left_forearm").orElseThrow());
+        assertTrue(armor.fallbackSlot("human:adult", "left_forearm").isEmpty());
         assertTrue(armor.coveredSlot("addon:alien", "head").isEmpty());
         assertEquals(2.976, armor.remainingDamage(4, 8, 2, OptionalDouble.of(1)), 1e-12);
         assertEquals(4, armor.remainingDamage(4, 0, 0, OptionalDouble.of(1)), 0);
@@ -283,7 +285,8 @@ public class VanillaDamageTest {
         // 修改同一公式参数和覆盖表便能改变结算；不需修改源码。
         String config = configuration().replace("hp_per_vanilla_hp = 1.0", "hp_per_vanilla_hp = 2.0")
                 .replace("reduction_divisor = 25.0", "reduction_divisor = 50.0")
-                .replace("head = [\"head\", \"neck\"]", "head = [\"head\", \"neck\", \"left_forearm\"]");
+                .replace("head = [\"head\", \"neck\"]", "head = [\"head\", \"neck\", \"left_forearm\"]")
+                .replace("\"left_forearm\", \"right_forearm\", \"left_hand\"", "\"right_forearm\", \"left_hand\"");
         DamagePreferences changed = DamagePreferences.parse(config);
         assertEquals(ArmorRules.Slot.HEAD, changed.armor().coveredSlot("human:adult", "left_forearm").orElseThrow());
         var store = new InMemoryBodyStore(List.of(body()), List.of());
