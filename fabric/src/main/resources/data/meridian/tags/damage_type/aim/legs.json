@@ -1,4 +1,9 @@
 {
   "replace": false,
-  "values": []
+  "values": [
+    "minecraft:fall",
+    "minecraft:hot_floor",
+    "minecraft:stalagmite",
+    "minecraft:sweet_berry_bush"
+  ]
 }

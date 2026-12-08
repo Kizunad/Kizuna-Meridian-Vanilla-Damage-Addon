@@ -48,6 +48,12 @@ durability_per_damage = 1.0
 # 只供伤害类型的瞄准标签使用，不参与攻击者偏好；部位可与 anatomies 及其他瞄准组重叠。
 [aims."human:adult"]
 head_neck = ["head", "neck"]
+# 饥饿、溺水这类从身体里头来的伤：胸、腹、骨盆，不含颈（torso 组含颈，给近战瞄准用）。
+trunk = ["chest", "abdomen", "pelvis"]
+# 没有攻击者、也没打瞄准标签的伤（摔、烧、仙人掌、魔法）：头颈以外的部位等概率。
+unattributed = ["chest", "abdomen", "pelvis", "left_upper_arm", "left_forearm", "left_hand",
+    "right_upper_arm", "right_forearm", "right_hand", "left_thigh", "left_lower_leg", "left_foot",
+    "right_thigh", "right_lower_leg", "right_foot"]
 
 # 权重是一整组的份额，组内均分；缺失组会在实际可命中的组间归一化。
 [attackers."minecraft:spider"]

@@ -67,6 +67,19 @@ public final class DamageAimTest {
     }
 
     @Test
+    public void bundledUnattributedAndTrunkAimsSkipHeadAndNeck() throws IOException {
+        // 没有攻击者的伤（摔、饿、淹、烧）落在头颈以外；饥饿、溺水只落在胸腹盆（走查 K4）。
+        DamagePreferences preferences = DamagePreferences.parse(configuration());
+        var body = body(TEMPLATE, "head", "neck", "chest", "abdomen", "pelvis", "left_thigh", "right_foot",
+                "left_hand");
+        var unattributed = preferences.weights(body, "minecraft:unknown", "unattributed");
+        assertEquals(java.util.Set.of("chest", "abdomen", "pelvis", "left_thigh", "right_foot", "left_hand"),
+                unattributed.keySet());
+        assertEquals(Map.of("chest", 1.0, "abdomen", 1.0, "pelvis", 1.0),
+                preferences.weights(body, "minecraft:unknown", "trunk"));
+    }
+
+    @Test
     public void oldConfigLoadsBundledAimsWithoutRewritingTheFile() throws IOException {
         var path = temporary.newFile("damage.toml").toPath();
         byte[] original = "hp_per_vanilla_hp = 1\n".getBytes(StandardCharsets.UTF_8);

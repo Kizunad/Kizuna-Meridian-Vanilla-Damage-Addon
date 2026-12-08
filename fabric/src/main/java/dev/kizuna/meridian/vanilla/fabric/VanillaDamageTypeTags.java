@@ -27,13 +27,15 @@ public final class VanillaDamageTypeTags {
     public static final TagKey<DamageType> AIM_LEGS = tag("aim/legs");
     public static final TagKey<DamageType> AIM_ARMS = tag("aim/arms");
     public static final TagKey<DamageType> AIM_OTHER = tag("aim/other");
+    public static final TagKey<DamageType> AIM_TRUNK = tag("aim/trunk");
     private static final Map<TagKey<DamageType>, String> AIMS = Map.of(
             AIM_HEAD, "head",
             AIM_HEAD_NECK, "head_neck",
             AIM_TORSO, "torso",
             AIM_LEGS, "legs",
             AIM_ARMS, "arms",
-            AIM_OTHER, "other");
+            AIM_OTHER, "other",
+            AIM_TRUNK, "trunk");
     private static final Map<TagKey<DamageType>, DamageKind> KINDS = Map.of(
             tag("kind/blunt"), DamageKind.BLUNT,
             tag("kind/cutting"), DamageKind.CUTTING,

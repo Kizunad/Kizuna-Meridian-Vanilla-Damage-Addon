@@ -14,7 +14,8 @@
       "dev.kizuna.meridian.vanilla.test.DamageHintsGameTest",
       "dev.kizuna.meridian.vanilla.test.DamageInfusionGameTest",
       "dev.kizuna.meridian.vanilla.test.GuardGameTest",
-      "dev.kizuna.meridian.vanilla.test.BlockedAttackGameTest"
+      "dev.kizuna.meridian.vanilla.test.BlockedAttackGameTest",
+      "dev.kizuna.meridian.vanilla.test.NoAttackerAimGameTest"
     ],
     "meridian_health_host": [
       "dev.kizuna.meridian.vanilla.test.DamageGameTest",

@@ -817,6 +817,9 @@ public final class VanillaDamageFabric implements ModInitializer {
         }
     }
 
+    /** 没有攻击者、也没打瞄准标签时用的瞄准组，在伤害配置的 aims 里按模板定义。 */
+    private static final String UNATTRIBUTED_AIM = "unattributed";
+
     private record AttackSource(String id, String attackerId, Entity attacker, DamageKind kind,
                                 Optional<String> aimGroup) { }
     private record AttackDose(double amount, VanillaDamageBridge.AttackEffectResolution effect) { }
@@ -841,7 +844,12 @@ public final class VanillaDamageFabric implements ModInitializer {
         } else {
             kind = VanillaDamageKinds.classify(sourceId, attackerId, edgedWeapon);
         }
-        return new AttackSource(sourceId, attackerId, attacker, kind, VanillaDamageTypeTags.aim(source));
+        Optional<String> aim = VanillaDamageTypeTags.aim(source);
+        if (aim.isEmpty() && attacker == null) {
+            // 没有攻击者的伤（摔、烧、仙人掌、魔法）不落头颈；模板没写这一组时照旧按全身等概率。
+            aim = Optional.of(UNATTRIBUTED_AIM);
+        }
+        return new AttackSource(sourceId, attackerId, attacker, kind, aim);
     }
 
     private static VanillaDamageBridge.AttackEffectResolution attackEffect(
