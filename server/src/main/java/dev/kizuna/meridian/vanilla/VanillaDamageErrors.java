@@ -73,6 +73,18 @@ public final class VanillaDamageErrors {
         return new IllegalStateException(CONFIG_IO, cause);
     }
 
+    /** 同一实体被多个身体宿主认领；只读身体的旁观方可据此只对这只实体放弃，不必按宿主拒绝处理。 */
+    public static final class DuplicateHost extends IllegalStateException {
+        DuplicateHost() {
+            super(HOST_RESPONSE + ": " + DUPLICATE_HOST);
+        }
+    }
+
+    public static DuplicateHost duplicateHost() {
+        // 文案与旧的宿主拒绝保持一致，调用方按类型区分。
+        return new DuplicateHost();
+    }
+
     public static IllegalStateException hostRejected(Object reason) {
         // 保留公开失败码或绑定诊断，便于宿主定位真实拒绝原因。
         return new IllegalStateException(HOST_RESPONSE + ": " + reason);

@@ -324,19 +324,20 @@ public final class DamageGameTest implements BodyHealthHost {
         assertClose(context, displayedBodyLoss(custom, before),
                 CombatRules.getDamageAfterAbsorb(custom, 4, customSource, 10, 0), "物品组件护甲属性必须参与局部减伤");
 
-        var skeleton = context.spawn(EntityTypes.SKELETON, ARMORED_MOB_OFFSET, SPAWN_Y, ARMORED_MOB_OFFSET);
-        skeleton.setNoAi(true /* noAi */);
-        bind(skeleton, "human:adult", "chest", ARMORED_CHEST_HP);
-        skeleton.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.DIAMOND_HELMET));
-        skeleton.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.DIAMOND_CHESTPLATE));
-        skeleton.tick();
-        float skeletonHealth = skeleton.getHealth();
-        var skeletonSource = skeleton.damageSources().mobAttack(attacker);
-        skeleton.hurtServer(context.getLevel(), skeletonSource, STRIKE_DAMAGE);
-        float skeletonExpected = CombatRules.getDamageAfterAbsorb(skeleton, STRIKE_DAMAGE, skeletonSource,
+        // 疣猪兽尸没有附属登记成物种；骷髅归 Humanoid 宿主，再挂测试宿主就成了两家认领。
+        var zoglin = context.spawn(EntityTypes.ZOGLIN, ARMORED_MOB_OFFSET, SPAWN_Y, ARMORED_MOB_OFFSET);
+        zoglin.setNoAi(true /* noAi */);
+        bind(zoglin, "human:adult", "chest", ARMORED_CHEST_HP);
+        zoglin.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.DIAMOND_HELMET));
+        zoglin.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.DIAMOND_CHESTPLATE));
+        zoglin.tick();
+        float zoglinHealth = zoglin.getHealth();
+        var zoglinSource = zoglin.damageSources().mobAttack(attacker);
+        zoglin.hurtServer(context.getLevel(), zoglinSource, STRIKE_DAMAGE);
+        float zoglinExpected = CombatRules.getDamageAfterAbsorb(zoglin, STRIKE_DAMAGE, zoglinSource,
                 CHEST_ARMOR, CHEST_TOUGHNESS);
-        assertClose(context, displayedBodyLoss(skeleton, skeletonHealth), skeletonExpected, "普通生物也只读取命中槽位护甲");
-        assertClose(context, ARMORED_CHEST_HP - body(skeleton).partStates().get(0).hp(), skeletonExpected,
+        assertClose(context, displayedBodyLoss(zoglin, zoglinHealth), zoglinExpected, "普通生物也只读取命中槽位护甲");
+        assertClose(context, ARMORED_CHEST_HP - body(zoglin).partStates().get(0).hp(), zoglinExpected,
                 "普通生物局部减伤后只提交一次");
 
         // 未绑定生物仍走原版全局护甲，不让这个 Addon 改写未接入身体的战斗规则。

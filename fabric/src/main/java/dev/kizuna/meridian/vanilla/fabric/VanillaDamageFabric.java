@@ -93,12 +93,25 @@ public final class VanillaDamageFabric implements ModInitializer {
         void onDamage(DamageEvent event);
     }
 
+    /** existingMobBody 遇到同一实体被多个身体宿主认领时抛出；只读身体的旁观方可只对这只实体放弃。 */
+    public static final class BodyClaimConflict extends IllegalStateException {
+        BodyClaimConflict(Mob mob, VanillaDamageErrors.DuplicateHost cause) {
+            super(cause.getMessage() + " entity=" + mob.getStringUUID() + " type="
+                    + BuiltInRegistries.ENTITY_TYPE.getKey(mob.getType()), cause);
+        }
+    }
+
+    /** @throws BodyClaimConflict 多个宿主同时认领这只生物 */
     public static Optional<BodyMessages.BodySnapshot> existingMobBody(Mob mob) {
         // 已绑定身体和暂存快照都归宿主读取；走健康宿主的 committed，不推进时间、不建身。
         if (!(mob.level() instanceof ServerLevel level) || !level.getServer().isSameThread()) {
             throw new IllegalStateException(VanillaDamageErrors.MOB_BODY_THREAD);
         }
-        return bridge.committedBody(mob.getStringUUID());
+        try {
+            return bridge.committedBody(mob.getStringUUID());
+        } catch (VanillaDamageErrors.DuplicateHost conflict) {
+            throw new BodyClaimConflict(mob, conflict);
+        }
     }
 
     @FunctionalInterface

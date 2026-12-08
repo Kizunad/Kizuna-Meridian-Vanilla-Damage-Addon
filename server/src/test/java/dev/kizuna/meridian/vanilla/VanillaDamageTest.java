@@ -201,6 +201,25 @@ public class VanillaDamageTest {
     }
 
     @Test
+    public void duplicateClaimIsTypedApartFromHostRejection() throws IOException {
+        // 两家都认领同一身份时按类型报出，旁观读身体的一方才能只放弃这只实体；宿主拒绝仍是普通错误。
+        var store = new InMemoryBodyStore(List.of(body()), List.of());
+        BodyHealthHost host = host(store, new AtomicInteger());
+        var duplicated = new VanillaDamageBridge(List.of(host, host), preferences(), List.of(effects()));
+        assertThrows(VanillaDamageErrors.DuplicateHost.class, () -> duplicated.committedBody("subject"));
+        assertThrows(VanillaDamageErrors.DuplicateHost.class, () -> duplicated.died("subject"));
+        BodyHealthHost rejected = payload -> {
+            var request = HealthHostProtobuf.decodeRequest(payload);
+            return HealthHostProtobuf.encodeResponse(HealthHostResponse.newBuilder().setProtocolVersion(1)
+                    .setRequestId(request.getRequestId()).setFailure(RequestFailure.newBuilder()
+                            .setCode(FailureCode.ACCESS_DENIED)).build());
+        };
+        var denied = new VanillaDamageBridge(List.of(rejected, host), preferences(), List.of(effects()));
+        var failure = assertThrows(IllegalStateException.class, () -> denied.committedBody("subject"));
+        assertFalse(failure instanceof VanillaDamageErrors.DuplicateHost);
+    }
+
+    @Test
     public void finalLossAndExternalDeathPreserveInjuriesAndNeverWriteTwoHosts() throws IOException {
         // 实际核心持有唯一身体；模拟宿主只做协议路由，不直接修改快照。
         var store = new InMemoryBodyStore(List.of(body()), List.of());

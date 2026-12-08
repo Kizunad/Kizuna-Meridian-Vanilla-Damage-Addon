@@ -723,7 +723,7 @@ public final class VanillaDamageBridge {
                 continue;
             }
             if (binding != null) {
-                throw VanillaDamageErrors.hostRejected(VanillaDamageErrors.DUPLICATE_HOST);
+                throw VanillaDamageErrors.duplicateHost();
             }
             binding = new Binding(host, body.get());
         }
@@ -745,7 +745,7 @@ public final class VanillaDamageBridge {
                 continue;
             }
             if (found.isPresent()) {
-                throw VanillaDamageErrors.hostRejected(VanillaDamageErrors.DUPLICATE_HOST);
+                throw VanillaDamageErrors.duplicateHost();
             }
             found = body;
         }
