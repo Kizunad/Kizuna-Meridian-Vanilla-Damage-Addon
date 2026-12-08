@@ -12,13 +12,17 @@ import org.tomlj.TomlArray;
 import org.tomlj.TomlTable;
 
 import java.util.HashSet;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /** 出手侧只选择实际组织，能力与疲劳均由 Framework 解释。 */
 public record MuscleRules(boolean enabled, String tissueTag, Parts parts, Coefficients coefficients, Strike strike,
-                          LegSettings legs) {
+                          LegSettings legs, Map<String, TemplateMuscles> templates) {
     private static final String DEFAULT_LEG_TISSUE_TAG = "human:leg_muscle";
+    private static final Set<String> TEMPLATE_KEYS = Set.of("tissue_tag", "left_parts", "right_parts",
+            "leg_tissue_tag", "left_leg", "right_leg");
     private static final double DEFAULT_LEG_WORK_JOULES_PER_VANILLA_HP = 30.0;
     private static final double DEFAULT_LEG_SWING_SECONDS = 0.4;
     private static final Set<String> DEFAULT_LEFT_LEG = Set.of(
@@ -35,12 +39,31 @@ public record MuscleRules(boolean enabled, String tissueTag, Parts parts, Coeffi
     public record LegSettings(String tissueTag, Parts parts, LegWork work) { }
     public record LegWork(double joulesPerVanillaHp, double seconds) { }
     public record Plan(double coefficient, ExertTissues loads) { }
+    /**
+     * 某个身体模板自己的出手肌肉：手臂一组（按部位选，左右两侧可以相同，比如四足兽的头颈）和腿一组（按组织选）。
+     * 没登记的模板用全局那份（人体）。
+     */
+    public record TemplateMuscles(String armTag, Parts arms, String legTag, Parts legs) { }
+
+    public MuscleRules {
+        templates = Map.copyOf(templates);
+    }
+
+    public MuscleRules(boolean enabled, String tissueTag, Parts parts, Coefficients coefficients, Strike strike,
+                       LegSettings legs) {
+        this(enabled, tissueTag, parts, coefficients, strike, legs, Map.of());
+    }
 
     public MuscleRules(boolean enabled, String tissueTag, Parts parts, Coefficients coefficients, Strike strike) {
         this(enabled, tissueTag, parts, coefficients, strike, defaultLegSettings());
     }
 
     public static MuscleRules parse(TomlTable table) {
+        return parse(table, Map.of());
+    }
+
+    /** {@code templateTables}：模板 ID → 该模板的出手肌肉表（服主 [muscle.templates."模板"] 或附属登记）。 */
+    public static MuscleRules parse(TomlTable table, Map<String, TomlTable> templateTables) {
         // 配置在加载时完整校验，已有配置缺少腿法字段时使用内置腿部规则。
         if (!(table.get("enabled") instanceof Boolean enabled)
                 || !(table.get("tissue_tag") instanceof String tag)
@@ -68,8 +91,30 @@ public record MuscleRules(boolean enabled, String tissueTag, Parts parts, Coeffi
         double legSeconds = optionalPositive(table, "leg_swing_seconds", DEFAULT_LEG_SWING_SECONDS);
         var legSettings = new LegSettings(legTag, new Parts(leftLeg, rightLeg),
                 new LegWork(legWork, legSeconds));
+        var templates = new HashMap<String, TemplateMuscles>();
+        templateTables.forEach((template, muscles) -> templates.put(template, templateMuscles(template, muscles)));
         return new MuscleRules(enabled, tag, new Parts(left, right),
-                new Coefficients(minimum, maximum, exhausted), strike, legSettings);
+                new Coefficients(minimum, maximum, exhausted), strike, legSettings, templates);
+    }
+
+    private static TemplateMuscles templateMuscles(String template, TomlTable table) {
+        for (String key : table.keySet()) {
+            if (!TEMPLATE_KEYS.contains(key)) {
+                throw VanillaDamageErrors.invalidConfig(VanillaDamageErrors.MUSCLE + ": " + template + "/" + key);
+            }
+        }
+        String armTag = requiredTag(table, "tissue_tag", template);
+        String legTag = requiredTag(table, "leg_tissue_tag", template);
+        return new TemplateMuscles(armTag, new Parts(requiredPartIds(table, "left_parts"),
+                requiredPartIds(table, "right_parts")), legTag, new Parts(requiredPartIds(table, "left_leg"),
+                requiredPartIds(table, "right_leg")));
+    }
+
+    private static String requiredTag(TomlTable table, String key, String template) {
+        if (table.get(key) == null) {
+            throw VanillaDamageErrors.invalidConfig(VanillaDamageErrors.MUSCLE + ": " + template + "/" + key);
+        }
+        return optionalTag(table, key, null);
     }
 
     private static LegSettings defaultLegSettings() {
@@ -201,10 +246,20 @@ public record MuscleRules(boolean enabled, String tissueTag, Parts parts, Coeffi
         }
         validateDamage(group, vanillaDamage);
         var body = BodyProtobuf.fromMessage(snapshot);
-        Set<String> selected = selectedIds(mainArm, grip, group);
+        TemplateMuscles own = templates.get(snapshot.getTemplate().getId());
+        Parts configured;
+        String muscleTag;
+        if (own == null) {
+            configured = group == Group.ARMS ? parts : legs.parts();
+            muscleTag = tissueTag(group);
+        } else {
+            configured = group == Group.ARMS ? own.arms() : own.legs();
+            muscleTag = group == Group.ARMS ? own.armTag() : own.legTag();
+        }
+        Set<String> selected = selectedIds(configured, mainArm, grip);
         List<Anatomy.TissueDefinition> muscles = body.structure().tissues().stream()
                 .filter(tissue -> selected.contains(selectionId(tissue, group)))
-                .filter(tissue -> tissue.tags().stream().anyMatch(tag -> tag.value().equals(tissueTag(group))))
+                .filter(tissue -> tissue.tags().stream().anyMatch(tag -> tag.value().equals(muscleTag)))
                 .toList();
         if (muscles.isEmpty()) {
             return new Plan(1, ExertTissues.getDefaultInstance());
@@ -294,13 +349,7 @@ public record MuscleRules(boolean enabled, String tissueTag, Parts parts, Coeffi
                 .build();
     }
 
-    private Set<String> selectedIds(Arm mainArm, Grip grip, Group group) {
-        Parts configured;
-        if (group == Group.ARMS) {
-            configured = parts;
-        } else {
-            configured = legs.parts();
-        }
+    private static Set<String> selectedIds(Parts configured, Arm mainArm, Grip grip) {
         if (grip == Grip.TWO_HANDED) {
             var both = new HashSet<>(configured.left());
             both.addAll(configured.right());

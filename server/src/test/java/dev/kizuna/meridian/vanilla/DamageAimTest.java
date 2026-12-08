@@ -194,6 +194,88 @@ public final class DamageAimTest {
         assertEquals(Optional.empty(), preferences.guard().selectArm(body));
     }
 
+    private static final String BEAST = "species_test:four_legs";
+    private static final String BEAST_TABLES = """
+            [anatomies]
+            head = ["head"]
+            torso = ["neck", "body"]
+            legs = ["front_leg", "hind_leg"]
+            [aims]
+            head_neck = ["head", "neck"]
+            """;
+
+    @Test
+    public void addonTablesGroupItsOwnPartsAndLeaveMissingSectionsEmpty() throws IOException {
+        var path = temporary.newFile("beast.toml").toPath();
+        Files.writeString(path, configuration());
+        var defaults = new TemplateDamageDefaults();
+        defaults.registerTables(BEAST, BEAST_TABLES);
+        var body = body(BEAST, "head", "neck", "body", "front_leg", "hind_leg");
+        var rules = DamagePreferences.load(path, defaults);
+        assertEquals("torso", rules.anatomyGroup(body, "body").orElseThrow());
+        assertEquals("legs", rules.anatomyGroup(body, "hind_leg").orElseThrow());
+        // 僵尸：头 15、躯干 45、腿 15，没有手臂组的份额按实有的组归一；组内均分。
+        assertEquals(Map.of("head", 15.0, "neck", 22.5, "body", 22.5, "front_leg", 7.5, "hind_leg", 7.5),
+                rules.weights(body, ATTACKER));
+        assertEquals(Map.of("head", 1.0, "neck", 1.0), rules.weights(body, ATTACKER, HEAD_NECK));
+        assertEquals(Optional.empty(), rules.armor().coveredSlot(BEAST, "head"));
+        assertEquals(Optional.empty(), rules.guard().selectArm(body));
+    }
+
+    @Test
+    public void serverSectionOverridesAddonTables() throws IOException {
+        var path = temporary.newFile("beast-custom.toml").toPath();
+        Files.writeString(path, configuration() + """
+                [anatomies."species_test:four_legs"]
+                head = ["head", "neck"]
+                """);
+        var defaults = new TemplateDamageDefaults();
+        defaults.registerTables(BEAST, BEAST_TABLES);
+        var body = body(BEAST, "head", "neck", "body");
+        var rules = DamagePreferences.load(path, defaults);
+        assertEquals("head", rules.anatomyGroup(body, "neck").orElseThrow());
+        assertEquals(Optional.empty(), rules.anatomyGroup(body, "body"));
+    }
+
+    @Test
+    public void addonTablesAreChecked() {
+        var defaults = new TemplateDamageDefaults();
+        assertThrows(IllegalArgumentException.class, () -> defaults.registerTables(BEAST, "[aims]\nx = [\"head\"]\n"));
+        assertThrows(IllegalArgumentException.class, () -> defaults.registerTables(BEAST, BEAST_TABLES + "[stagger]\n"));
+        assertThrows(IllegalArgumentException.class, () -> defaults.registerTables(BEAST, "[anatomies\n"));
+        defaults.registerTables(BEAST, BEAST_TABLES);
+        assertThrows(IllegalArgumentException.class, () -> defaults.registerTables(BEAST, BEAST_TABLES));
+        assertThrows(IllegalArgumentException.class, () -> defaults.register(BEAST, TEMPLATE));
+        var duplicate = new TemplateDamageDefaults();
+        duplicate.registerTables(BEAST, """
+                [anatomies]
+                head = ["head"]
+                torso = ["head"]
+                """);
+        assertThrows(IllegalArgumentException.class, () -> DamagePreferences.load(
+                temporary.getRoot().toPath().resolve("duplicate.toml"), duplicate));
+    }
+
+    @Test
+    public void addonAttackerWeightsApplyUntilTheServerNamesThatAttacker() throws IOException {
+        String golem = "species_test:golem";
+        var defaults = new TemplateDamageDefaults();
+        defaults.registerAttacker(golem, Map.of("head", 1.0, "torso", 0.0, "arms", 0.0, "legs", 0.0));
+        var body = body(TEMPLATE, "head", "neck");
+        var path = temporary.newFile("attacker.toml").toPath();
+        Files.writeString(path, configuration());
+        assertEquals(Map.of("head", 1.0, "neck", 0.0), DamagePreferences.load(path, defaults).weights(body, golem));
+        Files.writeString(path, configuration() + """
+                [attackers."species_test:golem"]
+                head = 0
+                torso = 1
+                """);
+        assertEquals(Map.of("head", 0.0, "neck", 1.0), DamagePreferences.load(path, defaults).weights(body, golem));
+        assertThrows(IllegalArgumentException.class, () -> defaults.registerAttacker(golem, Map.of("head", 1.0)));
+        assertThrows(IllegalArgumentException.class,
+                () -> new TemplateDamageDefaults().registerAttacker(golem, Map.of("head", -1.0)));
+    }
+
     private static BodyMessages.BodySnapshot body(String templateId, String... partIds) {
         var parts = List.of(partIds).stream()
                 .map(id -> new Anatomy.PartDefinition(new Anatomy.PartId(id), id, PART_HP))

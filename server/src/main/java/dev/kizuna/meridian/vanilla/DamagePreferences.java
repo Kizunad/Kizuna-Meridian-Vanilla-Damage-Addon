@@ -94,7 +94,7 @@ public final class DamagePreferences {
         var aims = parsePartTables(defaults.tables(aimTable, "aims", VanillaDamageErrors.AIMS),
                 PartGrouping.OVERLAPPING);
         var groups = new TargetGroups(anatomies, aims);
-        var attackers = parseAttackers(config);
+        var attackers = parseAttackers(config, defaults);
         var armorTable = configTable(config, "armor", VanillaDamageErrors.ARMOR_COVERAGE);
         ArmorRules armor = ArmorRules.parse(armorTable, defaults);
         CombatSettings combat = parseCombatSettings(config, anatomies, defaults);
@@ -105,7 +105,14 @@ public final class DamagePreferences {
                                                        Map<String, Map<String, List<String>>> anatomies,
                                                        TemplateDamageDefaults defaults) {
         AttackSettings attack = parseAttackSettings(config);
-        MuscleRules muscle = MuscleRules.parse(configTable(config, "muscle", VanillaDamageErrors.MUSCLE));
+        TomlTable muscleTable = configTable(config, "muscle", VanillaDamageErrors.MUSCLE);
+        Object templateValue = muscleTable.get("templates");
+        if (templateValue != null && !(templateValue instanceof TomlTable)) {
+            throw VanillaDamageErrors.invalidConfig(VanillaDamageErrors.MUSCLE + ": templates");
+        }
+        TomlTable configuredTemplates = templateValue == null ? Toml.parse("") : (TomlTable) templateValue;
+        MuscleRules muscle = MuscleRules.parse(muscleTable,
+                defaults.tables(configuredTemplates, "muscle", VanillaDamageErrors.MUSCLE));
         StaggerRules stagger = StaggerRules.parse(configTable(config, "stagger", VanillaDamageErrors.STAGGER));
         GuardRules guard = parseGuard(config, anatomies, defaults);
         return new CombatSettings(attack, muscle, stagger, guard);
@@ -163,9 +170,10 @@ public final class DamagePreferences {
         return Map.copyOf(partGroups);
     }
 
-    private static Map<String, Map<String, Double>> parseAttackers(TomlTable config) {
-        // 攻击者权重与身体构型分开校验，未知类型仍由选点规则处理。
-        var attackers = new HashMap<String, Map<String, Double>>();
+    private static Map<String, Map<String, Double>> parseAttackers(TomlTable config,
+                                                                    TemplateDamageDefaults defaults) {
+        // 攻击者权重与身体构型分开校验，未知类型仍由选点规则处理。附属登记的先放，服主写了同一生物的整条覆盖。
+        var attackers = new HashMap<String, Map<String, Double>>(defaults.attackers());
         Object attackerValue = config.get("attackers");
         if (attackerValue != null) {
             if (!(attackerValue instanceof TomlTable attackerTable)) {

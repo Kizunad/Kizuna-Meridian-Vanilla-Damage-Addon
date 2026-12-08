@@ -433,6 +433,109 @@ public class MuscleDamageTest {
         };
     }
 
+    private static final String BEAST_MUSCLES = """
+            [anatomies]
+            torso = ["neck"]
+            [muscle]
+            tissue_tag = "test:neck_muscle"
+            left_parts = ["neck"]
+            right_parts = ["neck"]
+            leg_tissue_tag = "test:leg_muscle"
+            left_leg = ["left_leg_muscle"]
+            right_leg = ["right_leg_muscle"]
+            """;
+
+    @Test
+    public void registeredTemplateStrikesWithItsOwnMusclesAndHumansStayTheSame() {
+        var defaults = new TemplateDamageDefaults();
+        defaults.registerTables("test:beast", BEAST_MUSCLES);
+        var withBeast = DamagePreferences.load(writeDefaultConfig(), defaults).muscle();
+        var plain = preferences().muscle();
+        var beast = beastBody(HALF_HEALTH);
+        // 没登记时劫掠兽这类身体没有人的手臂标签，系数恒 1、不做功。
+        var unregistered = plain.plan(beast, RIGHT, TWO_HANDED, ARM_VANILLA_DAMAGE);
+        assertEquals(1, unregistered.coefficient(), EPSILON);
+        assertEquals(0, unregistered.loads().getLoadsCount());
+        // 登记后「手臂」出手用颈肌：颈部半伤，系数减半，做功记在颈肌上；左右手都落在同一块颈肌。
+        for (var arm : new MuscleRules.Arm[] {LEFT, RIGHT}) {
+            var own = withBeast.plan(beast, arm, MAIN_HAND, ARM_VANILLA_DAMAGE);
+            assertEquals(HALF_COEFFICIENT, own.coefficient(), EPSILON);
+            assertEquals("neck_muscle", own.loads().getLoads(0).getTissueId());
+        }
+        var leg = withBeast.planLeg(beast, RIGHT, MAIN_HAND, LEG_DAMAGE);
+        assertEquals(List.of("right_leg_muscle"),
+                leg.loads().getLoadsList().stream().map(load -> load.getTissueId()).toList());
+        // 对照：人的身体在登记前后算出来完全一样。
+        var human = modified(body(), BOOST);
+        for (var grip : MuscleRules.Grip.values()) {
+            assertEquals(plain.plan(human, RIGHT, grip, ARM_VANILLA_DAMAGE),
+                    withBeast.plan(human, RIGHT, grip, ARM_VANILLA_DAMAGE));
+        }
+        assertEquals(plain.planLeg(legBody(), LEFT, MAIN_HAND, LEG_DAMAGE),
+                withBeast.planLeg(legBody(), LEFT, MAIN_HAND, LEG_DAMAGE));
+    }
+
+    @Test
+    public void serverTemplateMusclesOverrideAndAreChecked() {
+        var defaults = new TemplateDamageDefaults();
+        defaults.registerTables("test:beast", BEAST_MUSCLES);
+        String server = muscleConfig("true") + """
+                [muscle.templates."test:beast"]
+                tissue_tag = "test:leg_muscle"
+                left_parts = ["left_leg"]
+                right_parts = ["right_leg"]
+                leg_tissue_tag = "test:leg_muscle"
+                left_leg = ["left_leg_muscle"]
+                right_leg = ["right_leg_muscle"]
+                """;
+        var rules = DamagePreferences.load(writeConfig("hp_per_vanilla_hp = 1\n" + server), defaults).muscle();
+        var own = rules.plan(beastBody(HALF_HEALTH), RIGHT, MAIN_HAND, ARM_VANILLA_DAMAGE);
+        assertEquals("right_leg_muscle", own.loads().getLoads(0).getTissueId());
+        assertThrows(IllegalArgumentException.class, () -> DamagePreferences.parse("hp_per_vanilla_hp = 1\n"
+                + muscleConfig("true") + "[muscle.templates.\"test:beast\"]\ntissue_tag = \"test:x\"\n"));
+    }
+
+    private static java.nio.file.Path writeDefaultConfig() {
+        try {
+            var path = java.nio.file.Files.createTempFile("muscle-", ".toml");
+            java.nio.file.Files.delete(path);
+            return path;
+        } catch (java.io.IOException failure) {
+            throw new java.io.UncheckedIOException(failure);
+        }
+    }
+
+    private static java.nio.file.Path writeConfig(String text) {
+        var path = writeDefaultConfig();
+        try {
+            java.nio.file.Files.writeString(path, text);
+        } catch (java.io.IOException failure) {
+            throw new java.io.UncheckedIOException(failure);
+        }
+        return path;
+    }
+
+    private static BodyMessages.BodySnapshot beastBody(double neckHp) {
+        var neck = new Anatomy.PartId("neck");
+        var leftLeg = new Anatomy.PartId("left_leg");
+        var rightLeg = new Anatomy.PartId("right_leg");
+        var parts = List.of(neck, leftLeg, rightLeg);
+        var definitions = List.of(
+                muscle("neck_muscle", neck, RIGHT_STRENGTH, "test:neck_muscle"),
+                muscle("left_leg_muscle", leftLeg, LEFT_STRENGTH, "test:leg_muscle"),
+                muscle("right_leg_muscle", rightLeg, LEFT_STRENGTH, "test:leg_muscle"));
+        var structure = new BodyStructure(parts.stream()
+                .map(part -> new Anatomy.PartDefinition(part, part.value(), MAX_HP)).toList(), definitions,
+                List.of(), List.of(), List.of());
+        var body = new BodySnapshot(BodySnapshot.CURRENT_SCHEMA_VERSION, new BodyId("test:beast"),
+                new BodyTemplate.Reference(new DefinitionId("test:beast"), 1), structure, Realm.WANDERING_QI,
+                parts.stream().map(part -> new AnatomyState.Part(part, part.equals(neck) ? neckHp : MAX_HP)).toList(),
+                definitions.stream().map(tissue -> new AnatomyState.Tissue(tissue.id(), MAX_HP, 0)).toList(),
+                List.of(), List.of(), List.of(), new VitalityState(0, ENDURANCE, 0, false /* dead */),
+                new TimeCursor(new DefinitionId("test:world"), "epoch", 0), 0);
+        return BodyProtobuf.toMessage(body);
+    }
+
     private static DamagePreferences preferences() {
         // 缺少 muscle 节的旧配置也必须读取内置默认规则。
         return DamagePreferences.parse("hp_per_vanilla_hp = 1");

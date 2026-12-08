@@ -604,6 +604,26 @@ public final class VanillaDamageFabric implements ModInitializer {
         templateDefaults.register(template, bundledSource);
     }
 
+    /**
+     * 部位 ID 是模板自己的（不从随包模板派生）时，附属自带一份默认表：段名不带模板 ID，{@code anatomies} 必写，
+     * {@code aims}、{@code guard}、{@code armor.coverage} 可选。服主配置写了某段就整段用服主的。
+     * 须在模组初始化时登记。
+     */
+    public static synchronized void registerTemplateDefaultTables(String template, String toml) {
+        if (bridge != null) {
+            throw new IllegalStateException("伤害配置已安装，须在模组初始化时登记模板");
+        }
+        templateDefaults.registerTables(template, toml);
+    }
+
+    /** 附属的生物作为攻击者时各分组的权重；服主配置写了这个生物就整条用服主的。须在模组初始化时登记。 */
+    public static synchronized void registerAttackerDefaults(String entityId, java.util.Map<String, Double> weights) {
+        if (bridge != null) {
+            throw new IllegalStateException("伤害配置已安装，须在模组初始化时登记攻击者");
+        }
+        templateDefaults.registerAttacker(entityId, weights);
+    }
+
     public static void registerDamageObserver(DamageObserver observer) {
         // 观察方只订阅提交后的事实，不能替换或短路原版伤害流程。
         damageObservers.add(java.util.Objects.requireNonNull(observer));
