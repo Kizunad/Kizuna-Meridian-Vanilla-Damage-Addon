@@ -1,6 +1,7 @@
 package dev.kizuna.meridian.vanilla.fabric;
 
 import dev.kizuna.meridian.technique.fabric.world.TechniqueWeaponHeat;
+import dev.kizuna.meridian.technique.fabric.world.TechniquePlacementScope;
 import dev.kizuna.meridian.technique.fabric.world.TechniqueWeaponBinds;
 import dev.kizuna.meridian.technique.fabric.world.TechniqueWeaponSplash;
 
@@ -374,10 +375,15 @@ public final class VanillaDamageFabric implements ModInitializer {
         String sourceId = source.typeHolder().unwrapKey().orElseThrow().identifier().toString();
         AttackSource attack = attackSource(source, sourceId);
         return bridge.prepare(target.getStringUUID(), sourceId, attack.attackerId(), attack.kind(),
-                        target.getRandom().nextDouble(), attack.aimGroup())
+                        target.getRandom().nextDouble(), aimGroup(target, source, attack))
                 .flatMap(VanillaDamageBridge.PreparedHit::target)
                 .filter(HealthTarget::hasPartId)
                 .map(HealthTarget::getPartId);
+    }
+
+    private static Optional<String> aimGroup(LivingEntity target, DamageSource source, AttackSource attack) {
+        // 式上写了落点、这一下又正套在落点里，就只在落点选出的组里挑；否则照伤害类型的瞄准组和攻击者偏好。
+        return TechniquePlacementScope.aimedGroup(target, source).or(attack::aimGroup);
     }
 
     public static Optional<VanillaDamageBridge.CommitResult> damageDirect(DirectDamage damage) {
@@ -818,7 +824,7 @@ public final class VanillaDamageFabric implements ModInitializer {
                         entity.getStringUUID(), sourceId, attack.kind(), boundPart.orElseThrow());
             } else {
                 prepared = bridge.prepare(entity.getStringUUID(), sourceId, attack.attackerId(), attack.kind(),
-                        entity.getRandom().nextDouble(), attack.aimGroup());
+                        entity.getRandom().nextDouble(), aimGroup(entity, source, attack));
             }
             if (prepared.isEmpty()) {
                 return Optional.empty();
