@@ -41,7 +41,7 @@ public final class ArmorRules {
         this.durabilityCurve = List.copyOf(durabilityCurve);
     }
 
-    static ArmorRules parse(TomlTable table, TemplateDamageDefaults defaults) {
+    static ArmorRules parse(TomlTable table, TemplateDamageDefaults defaults, BundledGroups bundled) {
         // 公式以明确的系数配置，不执行服务器配置文件中的任意脚本。
         if (!(table.get("formula") instanceof TomlTable formula)
                 || !"toughness".equals(formula.get("type"))) {
@@ -89,6 +89,7 @@ public final class ArmorRules {
             }
             fallback.put(entry.getKey(), parts);
         }
+        bundled.arms(effective, coverage, fallback);
         return new ArmorRules(coverage, fallback, base, toughness, minimum, cap, divisor, maximumReduction, durabilityCurve);
     }
 

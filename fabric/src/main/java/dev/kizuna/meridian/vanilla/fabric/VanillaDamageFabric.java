@@ -691,6 +691,11 @@ public final class VanillaDamageFabric implements ModInitializer {
         var hosts = loader.getEntrypoints("meridian_health_host", BodyHealthHost.class);
         var file = loader.getConfigDir().resolve("meridian-vanilla-damage.toml");
         preferences = DamagePreferences.load(file, templateDefaults);
+        if (!preferences.bundledGroups().isEmpty()) {
+            // 文件不改写，所以每次启动都提示；想改的照着组名写进文件就不再提示。
+            LOGGER.info("{} 没写这些组，本次用随包默认值（未写回文件）：{}", file,
+                    String.join("、", preferences.bundledGroups()));
+        }
         var integrations = loader.getEntrypoints("meridian_damage_integration", BodyDamageIntegration.class);
         var providers = loader.getEntrypoints(AttackEffectProvider.ENTRYPOINT, AttackEffectProvider.class);
         bridge = new VanillaDamageBridge(hosts, preferences, integrations, providers);

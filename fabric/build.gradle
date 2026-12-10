@@ -80,3 +80,8 @@ loom {
         }
     }
 }
+
+tasks.named('processGametestResources') {
+    // 旧配置夹具只存一份，和 server 的单测共用。
+    from(project(':server').file('src/test/resources')) { include 'config-0.1.0/**' }
+}

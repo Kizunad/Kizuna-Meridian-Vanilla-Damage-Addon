@@ -10,12 +10,19 @@ import dev.kizuna.meridian.core.DefinitionId;
 import dev.kizuna.meridian.core.Realm;
 import dev.kizuna.meridian.core.TimeCursor;
 import dev.kizuna.meridian.core.VitalityState;
+import dev.kizuna.meridian.server.BodyDamageIntegration;
+import dev.kizuna.meridian.server.BodyHealthHost;
+import dev.kizuna.meridian.vanilla.DamagePreferences;
+import dev.kizuna.meridian.vanilla.VanillaDamageBridge;
 import dev.kizuna.meridian.vanilla.fabric.VanillaDamageFabric;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.LivingEntity;
+import java.lang.reflect.Field;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -53,6 +60,55 @@ public final class NoAttackerAimGameTest {
         context.assertTrue(TRUNK.containsAll(sample(target, sources.starve())), "饥饿没有落在胸腹盆上");
         context.assertTrue(TRUNK.containsAll(sample(target, sources.drown())), "溺水没有落在胸腹盆上");
         context.succeed();
+    }
+
+    @GameTest
+    public void anOldConfigStillKeepsUnattributedDamageOffHeadAndNeck(GameTestHelper context) throws Exception {
+        // 服从 0.1.0 升上来，配置是那时导出的，没有 trunk 和 unattributed。
+        var target = context.spawn(EntityTypes.COW, 2, 2, 2);
+        bindHuman(target);
+        var sources = context.getLevel().damageSources();
+        Map<String, DamageSource> cases = Map.of(
+                "fall", sources.fall(), "starve", sources.starve(), "drown", sources.drown(),
+                "magic", sources.magic(), "in_fire", sources.inFire(), "cactus", sources.cactus());
+        String old;
+        try (var input = NoAttackerAimGameTest.class.getResourceAsStream(
+                "/config-0.1.0/meridian-vanilla-damage.toml")) {
+            old = new String(input.readAllBytes(), StandardCharsets.UTF_8);
+        }
+        withConfig(old, () -> {
+            for (var entry : cases.entrySet()) {
+                var hits = sample(target, entry.getValue());
+                context.assertTrue(hits.size() == SAMPLES, entry.getKey() + " 选不出部位：" + hits);
+                context.assertTrue(hits.stream().noneMatch(VITAL::contains),
+                        "旧配置下 " + entry.getKey() + " 落到了头颈：" + hits);
+            }
+            context.assertTrue(TRUNK.containsAll(sample(target, sources.starve())), "旧配置下饥饿没有落在胸腹盆上");
+        });
+        // 对照：服主把组写成空的，头颈就会中，说明上面确实是按旧配置选的点。
+        String optedOut = old.replace("head_neck = [\"head\", \"neck\"]",
+                "head_neck = [\"head\", \"neck\"]\nunattributed = []");
+        withConfig(optedOut, () -> context.assertTrue(
+                sample(target, sources.inFire()).stream().anyMatch(VITAL::contains), "换上的配置没有生效"));
+        context.succeed();
+    }
+
+    /** 在服务器线程上临时换成按这份配置装的伤害桥，跑完换回来；中途不让出线程，别的用例看不到。 */
+    private static void withConfig(String text, Runnable check) throws Exception {
+        var loader = FabricLoader.getInstance();
+        var preferences = DamagePreferences.parse(text);
+        var bridge = new VanillaDamageBridge(
+                loader.getEntrypoints("meridian_health_host", BodyHealthHost.class), preferences,
+                loader.getEntrypoints("meridian_damage_integration", BodyDamageIntegration.class));
+        Field field = VanillaDamageFabric.class.getDeclaredField("bridge");
+        field.setAccessible(true);
+        Object installed = field.get(null);
+        field.set(null, bridge);
+        try {
+            check.run();
+        } finally {
+            field.set(null, installed);
+        }
     }
 
     private static List<String> sample(LivingEntity target, DamageSource source) {

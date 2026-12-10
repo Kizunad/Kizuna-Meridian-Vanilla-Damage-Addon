@@ -31,10 +31,11 @@ public final class DamagePreferences {
     private final MuscleRules muscle;
     private final StaggerRules stagger;
     private final GuardRules guard;
+    private final List<String> bundledGroups;
 
     private DamagePreferences(double hpPerVanillaHp, TargetGroups groups,
                               Map<String, Map<String, Double>> attackers, ArmorRules armor,
-                              CombatSettings combat) {
+                              CombatSettings combat, List<String> bundledGroups) {
         // 配置在启动时固定，实际选点仍按每次伤害时的身体模块与 HP 计算。
         this.hpPerVanillaHp = hpPerVanillaHp;
         this.anatomies = groups.anatomies();
@@ -47,6 +48,7 @@ public final class DamagePreferences {
         this.muscle = combat.muscle();
         this.stagger = combat.stagger();
         this.guard = combat.guard();
+        this.bundledGroups = bundledGroups;
     }
 
     public static DamagePreferences load(Path path) {
@@ -91,14 +93,15 @@ public final class DamagePreferences {
         }
         var anatomies = parseAnatomies(config, defaults);
         TomlTable aimTable = configTable(config, "aims", VanillaDamageErrors.AIMS);
-        var aims = parsePartTables(defaults.tables(aimTable, "aims", VanillaDamageErrors.AIMS),
-                PartGrouping.OVERLAPPING);
+        var bundledGroups = new BundledGroups();
+        var aims = bundledGroups.aims(parsePartTables(defaults.tables(aimTable, "aims", VanillaDamageErrors.AIMS),
+                PartGrouping.OVERLAPPING), anatomies);
         var groups = new TargetGroups(anatomies, aims);
         var attackers = parseAttackers(config, defaults);
         var armorTable = configTable(config, "armor", VanillaDamageErrors.ARMOR_COVERAGE);
-        ArmorRules armor = ArmorRules.parse(armorTable, defaults);
+        ArmorRules armor = ArmorRules.parse(armorTable, defaults, bundledGroups);
         CombatSettings combat = parseCombatSettings(config, anatomies, defaults);
-        return new DamagePreferences(scale, groups, attackers, armor, combat);
+        return new DamagePreferences(scale, groups, attackers, armor, combat, bundledGroups.used());
     }
 
     private static CombatSettings parseCombatSettings(TomlTable config,
@@ -290,6 +293,11 @@ public final class DamagePreferences {
     public ArmorRules armor() {
         // 纯规则与宿主装备读取分离，整体回归可直接验证配置后的公式。
         return armor;
+    }
+
+    /** 配置文件是旧版导出的、没写，这次用了随包默认的分组；空表示文件里都写了。宿主启动时记一行日志。 */
+    public List<String> bundledGroups() {
+        return bundledGroups;
     }
 
     public boolean attackEffectsEnabled() {
