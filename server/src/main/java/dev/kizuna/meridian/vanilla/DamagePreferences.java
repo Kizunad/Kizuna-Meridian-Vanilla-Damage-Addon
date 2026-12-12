@@ -91,9 +91,9 @@ public final class DamagePreferences {
         if (!Double.isFinite(scale) || scale <= 0 || scale > MAX_CONFIG_VALUE) {
             throw VanillaDamageErrors.invalidConfig(VanillaDamageErrors.SCALE);
         }
-        var anatomies = parseAnatomies(config, defaults);
-        TomlTable aimTable = configTable(config, "aims", VanillaDamageErrors.AIMS);
         var bundledGroups = new BundledGroups();
+        var anatomies = bundledGroups.anatomies(parseAnatomies(config, defaults));
+        TomlTable aimTable = configTable(config, "aims", VanillaDamageErrors.AIMS);
         var aims = bundledGroups.aims(parsePartTables(defaults.tables(aimTable, "aims", VanillaDamageErrors.AIMS),
                 PartGrouping.OVERLAPPING), anatomies);
         var groups = new TargetGroups(anatomies, aims);
@@ -295,7 +295,7 @@ public final class DamagePreferences {
         return armor;
     }
 
-    /** 配置文件是旧版导出的、没写，这次用了随包默认的分组；空表示文件里都写了。宿主启动时记一行日志。 */
+    /** 配置文件是旧版导出的、没写（或头、躯干还是颈算躯干时的原样），这次用了随包默认的分组；空表示都照文件。宿主启动时记一行日志。 */
     public List<String> bundledGroups() {
         return bundledGroups;
     }

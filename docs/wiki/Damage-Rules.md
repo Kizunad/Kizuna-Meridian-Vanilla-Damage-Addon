@@ -98,12 +98,13 @@ chest = ["left_upper_arm", "right_upper_arm"]
 hp_per_vanilla_hp = 1.0
 
 [anatomies."human:adult"]
-head = ["head"]
-torso = ["neck", "chest", "abdomen", "pelvis"]
+head = ["head", "neck"]
+torso = ["chest", "abdomen", "pelvis"]
 arms = ["left_upper_arm", "right_upper_arm", "left_forearm", "right_forearm", "left_hand", "right_hand"]
 legs = ["left_thigh", "right_thigh", "left_lower_leg", "right_lower_leg", "left_foot", "right_foot"]
 
 [aims."human:adult"]
+head = ["head"]
 head_neck = ["head", "neck"]
 
 [attackers."minecraft:spider"]
@@ -122,9 +123,11 @@ other = 5
 
 伤害类型可以声明 `#meridian:aim/head`、`#meridian:aim/head_neck`、`#meridian:aim/torso`、`#meridian:aim/legs`、`#meridian:aim/arms` 或 `#meridian:aim/other`，把候选收敛到目标模板的对应分组，再从实际存在的部位中均匀选取。模板没有该分组或该组没有实际部位时，退回无 `aim` 的攻击者偏好路径；未声明 `aim` 时继续使用上面的攻击者偏好。一个伤害类型最多属于一个 `aim/*` 标签，冲突会在标签加载和使用时拒绝。
 
-瞄准的分组先查 `[aims."<模板>"]`，这张表里没有这个组名时再查 `[anatomies."<模板>"]` 的同名分组。`aims` 只给瞄准标签用，不参与攻击者偏好，所以里面的部位可以和 `anatomies`、和别的瞄准组重叠：随包的 `head_neck = ["head", "neck"]` 让「打头颈」的伤害在头、颈之间各一半，而颈在攻击者偏好里仍然算躯干的一份。旧配置文件里没有 `[aims]` 这一节时用随包的默认值，不改写服主的文件；写了 `[aims]` 就以文件里的为准。
+瞄准的分组先查 `[aims."<模板>"]`，这张表里没有这个组名时再查 `[anatomies."<模板>"]` 的同名分组。`aims` 只给瞄准标签用，不参与攻击者偏好，所以里面的部位可以和 `anatomies`、和别的瞄准组重叠：随包的 `head_neck = ["head", "neck"]` 让「打头颈」的伤害在头、颈之间各一半，`head = ["head"]` 让「打头」的伤害只落在头上；颈在 `anatomies` 里归头组，瞄躯干的招式不落颈，攻击者偏好里头、颈平分头的份额。旧配置文件里没有 `[aims]` 这一节时用随包的默认值，不改写服主的文件；写了 `[aims]` 就以文件里的为准。
 
 没有攻击者、也没打瞄准标签的伤（烧、仙人掌、魔法）用 `unattributed` 组，饥饿和溺水用 `trunk` 组，都不含头颈。这两组是 0.1.0 以后加的：文件里的 `[aims."human:adult"]` 没写时逐组用随包默认，写了以文件为准，写成空数组（`unattributed = []`）就是不要这一组、按全身等概率选。
+
+颈原先算躯干，后来归了头组。文件里 `[anatomies."human:adult"]` 的头、躯干两组还是当时导出的原样时，读取时按现在的随包默认，`aims` 没写 `head` 的也补上，都不写回文件，启动日志会列出；改过其中一组就整张照文件。
 
 ## 致伤类型
 
@@ -233,7 +236,7 @@ durability_per_damage = 1.0
 ```
 
 `parts` 是按顺序声明的挡位，`covers` 引用 `anatomies` 的组名。随包人体只登记两条前臂，护头与躯干；
-颈、胸、腹和骨盆归躯干。`aims.head_neck` 只负责原选点，不是覆盖组。
+颈归头，胸、腹和骨盆归躯干。`aims.head_neck` 只负责原选点，不是覆盖组。
 配置缺少整个 `guard` 节时只在读取时补随包默认，不重写用户文件；显式配置优先，`[guard]` 空表关闭全部模板。
 显式挡位和覆盖组数组必须非空、无重复，且在该模板解剖表中有对应引用。未配置模板不能借用人体挡位。
 身体实际缺失的挡位或 HP 为零的挡位不参与选臂；剩余挡位中 HP 最高者接击，同血量按配置顺序选取。

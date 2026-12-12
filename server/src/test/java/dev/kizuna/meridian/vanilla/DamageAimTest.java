@@ -37,7 +37,8 @@ public final class DamageAimTest {
     private static final double LIFESPAN_SECONDS = 1000;
     private static final double HEAD_WEIGHT = 15;
     private static final double TORSO_WEIGHT = 45;
-    private static final int TORSO_PARTS = 4;
+    private static final int HEAD_PARTS = 2;
+    private static final int TORSO_PARTS = 3;
 
     @Rule
     public final TemporaryFolder temporary = new TemporaryFolder();
@@ -56,14 +57,17 @@ public final class DamageAimTest {
     }
 
     @Test
-    public void neckKeepsItsShareOfTheAttackerTorsoPreference() throws IOException {
+    public void neckSharesTheHeadPreferenceAndOnlyHeadNeckAimReachesIt() throws IOException {
+        // 颈归头组：攻击者偏好里和头平分头的份额；瞄躯干、瞄头都不落颈，瞄头颈才落。
         DamagePreferences preferences = DamagePreferences.parse(configuration());
         var body = body(TEMPLATE, "head", "neck", "chest", "abdomen", "pelvis");
         double torsoPartWeight = TORSO_WEIGHT / TORSO_PARTS;
-        assertEquals(Map.of("head", HEAD_WEIGHT, "neck", torsoPartWeight, "chest", torsoPartWeight,
+        double headPartWeight = HEAD_WEIGHT / HEAD_PARTS;
+        assertEquals(Map.of("head", headPartWeight, "neck", headPartWeight, "chest", torsoPartWeight,
                 "abdomen", torsoPartWeight, "pelvis", torsoPartWeight), preferences.weights(body, ATTACKER));
-        assertEquals(Map.of("neck", 1.0, "chest", 1.0, "abdomen", 1.0, "pelvis", 1.0),
+        assertEquals(Map.of("chest", 1.0, "abdomen", 1.0, "pelvis", 1.0),
                 preferences.weights(body, ATTACKER, "torso"));
+        assertEquals(Map.of("head", 1.0), preferences.weights(body, ATTACKER, "head"));
     }
 
     @Test
@@ -145,7 +149,7 @@ public final class DamageAimTest {
         var body = body(id, "head", "neck", "left_forearm");
         var inherited = DamagePreferences.load(path, defaults);
         assertEquals(ArmorRules.Slot.HEAD, inherited.armor().coveredSlot(id, "head").orElseThrow());
-        assertEquals("torso", inherited.anatomyGroup(body, "neck").orElseThrow());
+        assertEquals("head", inherited.anatomyGroup(body, "neck").orElseThrow());
         assertEquals("left_forearm", inherited.guard().selectArm(body).orElseThrow());
         assertEquals(Map.of("head", 1.0, "neck", 1.0), inherited.weights(body, ATTACKER, HEAD_NECK));
         assertEquals(old, Files.readString(path));
@@ -156,7 +160,7 @@ public final class DamageAimTest {
         Files.writeString(path, overridden);
         var custom = DamagePreferences.load(path, defaults);
         assertEquals(Map.of("neck", 1.0), custom.weights(body, ATTACKER, HEAD_NECK));
-        assertEquals("torso", custom.anatomyGroup(body, "neck").orElseThrow());
+        assertEquals("head", custom.anatomyGroup(body, "neck").orElseThrow());
         assertEquals(overridden, Files.readString(path));
     }
 
@@ -261,16 +265,16 @@ public final class DamageAimTest {
         String golem = "species_test:golem";
         var defaults = new TemplateDamageDefaults();
         defaults.registerAttacker(golem, Map.of("head", 1.0, "torso", 0.0, "arms", 0.0, "legs", 0.0));
-        var body = body(TEMPLATE, "head", "neck");
+        var body = body(TEMPLATE, "head", "chest");
         var path = temporary.newFile("attacker.toml").toPath();
         Files.writeString(path, configuration());
-        assertEquals(Map.of("head", 1.0, "neck", 0.0), DamagePreferences.load(path, defaults).weights(body, golem));
+        assertEquals(Map.of("head", 1.0, "chest", 0.0), DamagePreferences.load(path, defaults).weights(body, golem));
         Files.writeString(path, configuration() + """
                 [attackers."species_test:golem"]
                 head = 0
                 torso = 1
                 """);
-        assertEquals(Map.of("head", 0.0, "neck", 1.0), DamagePreferences.load(path, defaults).weights(body, golem));
+        assertEquals(Map.of("head", 0.0, "chest", 1.0), DamagePreferences.load(path, defaults).weights(body, golem));
         assertThrows(IllegalArgumentException.class, () -> defaults.registerAttacker(golem, Map.of("head", 1.0)));
         assertThrows(IllegalArgumentException.class,
                 () -> new TemplateDamageDefaults().registerAttacker(golem, Map.of("head", -1.0)));

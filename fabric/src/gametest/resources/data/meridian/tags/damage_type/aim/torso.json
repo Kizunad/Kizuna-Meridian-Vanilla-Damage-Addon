@@ -1,4 +1,6 @@
 {
   "replace": false,
-  "values": []
+  "values": [
+    "meridian_damage_test:torso_strike"
+  ]
 }

@@ -35,8 +35,8 @@ chest = ["left_upper_arm", "right_upper_arm"]
 
 # 分组属于此原版适配的内容配置，不向 Framework 写入人体 ID。
 [anatomies."human:adult"]
-head = ["head"]
-torso = ["neck", "chest", "abdomen", "pelvis"]
+head = ["head", "neck"]
+torso = ["chest", "abdomen", "pelvis"]
 arms = ["left_upper_arm", "left_forearm", "left_hand", "right_upper_arm", "right_forearm", "right_hand"]
 legs = ["left_thigh", "left_lower_leg", "left_foot", "right_thigh", "right_lower_leg", "right_foot"]
 
@@ -53,8 +53,10 @@ durability_per_damage = 1.0
 
 # 只供伤害类型的瞄准标签使用，不参与攻击者偏好；部位可与 anatomies 及其他瞄准组重叠。
 [aims."human:adult"]
+# 瞄头的只打头；瞄头颈的头、颈各一半。瞄躯干的用 anatomies 的 torso，不落颈。
+head = ["head"]
 head_neck = ["head", "neck"]
-# 饥饿、溺水这类从身体里头来的伤：胸、腹、骨盆，不含颈（torso 组含颈，给近战瞄准用）。
+# 饥饿、溺水这类从身体里头来的伤：胸、腹、骨盆。
 trunk = ["chest", "abdomen", "pelvis"]
 # 没有攻击者、也没打瞄准标签的伤（摔、烧、仙人掌、魔法）：头颈以外的部位等概率。
 unattributed = ["chest", "abdomen", "pelvis", "left_upper_arm", "left_forearm", "left_hand",

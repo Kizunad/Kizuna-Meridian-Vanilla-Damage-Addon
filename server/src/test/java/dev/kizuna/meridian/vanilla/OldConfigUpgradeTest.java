@@ -20,6 +20,7 @@ import org.junit.rules.TemporaryFolder;
 public class OldConfigUpgradeTest {
     private static final String HUMAN = "human:adult";
     private static final String NO_ATTACKER = "minecraft:unknown";
+    private static final String ZOMBIE = "minecraft:zombie";
     private static final String OLD_HEAD_NECK = "head_neck = [\"head\", \"neck\"]";
 
     @Rule
@@ -30,12 +31,22 @@ public class OldConfigUpgradeTest {
         String old = oldExport();
         DamagePreferences preferences = load(old);
 
-        assertEquals(List.of("aims.\"human:adult\".trunk", "aims.\"human:adult\".unattributed",
+        assertEquals(List.of("anatomies.\"human:adult\".head", "anatomies.\"human:adult\".torso",
+                "aims.\"human:adult\".head", "aims.\"human:adult\".trunk", "aims.\"human:adult\".unattributed",
                 "armor.coverage.\"human:adult\".arms"), preferences.bundledGroups());
         var body = human("head", "neck", "chest", "abdomen", "pelvis", "left_hand", "right_foot");
         assertEquals(Set.of("chest", "abdomen", "pelvis", "left_hand", "right_foot"),
                 preferences.weights(body, NO_ATTACKER, "unattributed").keySet());
         assertEquals(Set.of("chest", "abdomen", "pelvis"), preferences.weights(body, NO_ATTACKER, "trunk").keySet());
+
+        // 颈从躯干组挪到头组，选点和新装的服一致；瞄头的照旧只打头。
+        DamagePreferences current = DamagePreferences.parse(bundled());
+        for (String aim : List.of("torso", "head", "head_neck", "arms", "legs")) {
+            assertEquals(aim, current.weights(body, ZOMBIE, aim), preferences.weights(body, ZOMBIE, aim));
+        }
+        assertEquals(Set.of("chest", "abdomen", "pelvis"), preferences.weights(body, ZOMBIE, "torso").keySet());
+        assertEquals(Set.of("head"), preferences.weights(body, ZOMBIE, "head").keySet());
+        assertEquals(current.weights(body, ZOMBIE), preferences.weights(body, ZOMBIE));
 
         // 归属和新装的服一致：上臂问臂甲，没有才轮到胸甲；前臂和手只认臂甲。
         ArmorRules fresh = DamagePreferences.parse(bundled()).armor();
@@ -66,6 +77,9 @@ public class OldConfigUpgradeTest {
         assertEquals(Set.of("head", "neck", "chest", "pelvis"),
                 preferences.weights(body, NO_ATTACKER, "unattributed").keySet());
         assertEquals(Map.of("pelvis", 1.0), preferences.weights(body, NO_ATTACKER, "trunk"));
+        // 躯干组服主改过，颈就留在他写的那一组。
+        assertEquals(Set.of("neck", "chest"), preferences.weights(body, NO_ATTACKER, "torso").keySet());
+        assertEquals(Set.of("head"), preferences.weights(body, NO_ATTACKER, "head").keySet());
         assertEquals(Optional.of(ArmorRules.Slot.HEAD), preferences.armor().fallbackSlot(HUMAN, "left_hand"));
 
         // 臂写成空数组：上臂照旧直接归胸甲。整张人体覆盖表删掉：仍旧什么都不保护。

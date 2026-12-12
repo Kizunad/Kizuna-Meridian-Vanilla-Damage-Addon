@@ -285,7 +285,7 @@ public class VanillaDamageTest {
         // 修改同一公式参数和覆盖表便能改变结算；不需修改源码。
         String config = configuration().replace("hp_per_vanilla_hp = 1.0", "hp_per_vanilla_hp = 2.0")
                 .replace("reduction_divisor = 25.0", "reduction_divisor = 50.0")
-                .replace("head = [\"head\", \"neck\"]", "head = [\"head\", \"neck\", \"left_forearm\"]")
+                .replace("head = [\"head\", \"neck\"]\nchest", "head = [\"head\", \"neck\", \"left_forearm\"]\nchest")
                 .replace("\"left_forearm\", \"right_forearm\", \"left_hand\"", "\"right_forearm\", \"left_hand\"");
         DamagePreferences changed = DamagePreferences.parse(config);
         assertEquals(ArmorRules.Slot.HEAD, changed.armor().coveredSlot("human:adult", "left_forearm").orElseThrow());

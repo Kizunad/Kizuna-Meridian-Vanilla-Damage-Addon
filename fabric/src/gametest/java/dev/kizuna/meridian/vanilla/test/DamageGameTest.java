@@ -1009,6 +1009,21 @@ public final class DamageGameTest implements BodyHealthHost {
     @GameTest(maxTicks = DEFAULT_TIMEOUT)
     public void headNeckAimHitsOnlyThosePartsOfABoundTarget(GameTestHelper context) {
         // 头颈瞄准连续命中已绑定的身体，每次落点都只能是头或颈。
+        var hits = aimedHits(context, "head_neck_strike", "head_neck");
+        context.assertTrue(List.of("head", "neck").containsAll(hits), "头颈瞄准落到了其他部位：" + hits);
+        context.succeed();
+    }
+
+    @GameTest(maxTicks = DEFAULT_TIMEOUT)
+    public void torsoAimNeverHitsTheNeckOfABoundTarget(GameTestHelper context) {
+        // 躯干瞄准连续命中同一个身体，每次只落胸、腹、骨盆，一次都不落颈。
+        var hits = aimedHits(context, "torso_strike", "torso");
+        context.assertTrue(List.of("chest", "abdomen", "pelvis").containsAll(hits), "躯干瞄准落到了其他部位：" + hits);
+        context.succeed();
+    }
+
+    private static List<String> aimedHits(GameTestHelper context, String damageType, String aim) {
+        // 用带瞄准标签的来源连打固定次数，收每次的落点。
         var attacker = context.spawn(EntityTypes.COW, ATTACKER_OFFSET, SPAWN_Y, ATTACKER_OFFSET);
         var target = context.spawn(EntityTypes.COW, TARGET_OFFSET, SPAWN_Y, TARGET_OFFSET);
         bindAimTarget(target);
@@ -1018,22 +1033,20 @@ public final class DamageGameTest implements BodyHealthHost {
                 hits.add(event.input().hit().orElseThrow().getPartId());
             }
         });
-        DamageSource source = customSource(context, attacker, "head_neck_strike");
-        context.assertTrue(VanillaDamageTypeTags.aim(source).orElseThrow().equals("head_neck"),
-                "aim/head_neck 标签没有解析为头颈组");
+        DamageSource source = customSource(context, attacker, damageType);
+        context.assertTrue(VanillaDamageTypeTags.aim(source).orElseThrow().equals(aim),
+                "aim/" + aim + " 标签没有解析为同名组");
         for (int sample = 0; sample < AIM_SAMPLES; sample++) {
             target.invulnerableTime = 0;
             target.hurtServer(context.getLevel(), source, AIM_DAMAGE);
         }
-        context.assertTrue(hits.size() == AIM_SAMPLES, "头颈伤害没有逐次提交：" + hits);
-        context.assertTrue(hits.stream().allMatch(part -> part.equals("head") || part.equals("neck")),
-                "头颈瞄准落到了其他部位：" + hits);
-        context.succeed();
+        context.assertTrue(hits.size() == AIM_SAMPLES, aim + " 伤害没有逐次提交：" + hits);
+        return hits;
     }
 
     private static void bindAimTarget(LivingEntity entity) {
-        // 三部位身体留一个胸部作对照，所有部位都有足够 HP 接受重复选点。
-        var parts = List.of("head", "neck", "chest").stream()
+        // 头颈和躯干各部位都有，互为对照；所有部位都有足够 HP 接受重复选点。
+        var parts = List.of("head", "neck", "chest", "abdomen", "pelvis").stream()
                 .map(id -> new Anatomy.PartDefinition(new Anatomy.PartId(id), id, MUSCLE_HP))
                 .toList();
         var structure = new BodyStructure(parts, List.of(), List.of(), List.of(), List.of());
