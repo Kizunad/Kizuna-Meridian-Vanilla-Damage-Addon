@@ -8,12 +8,12 @@
   "damage_kind.meridian.electric": "电击",
   "damage_kind.meridian.corrosive": "腐蚀",
   "damage_kind.meridian.toxic": "毒素",
-  "damage_kind.meridian.custom": "自定义",
+  "damage_kind.meridian.custom": "其他",
   "tooltip.meridian_vanilla_damage.armor.head": "护住：头、颈",
   "tooltip.meridian_vanilla_damage.armor.chest": "护住：胸、腹、两上臂",
   "tooltip.meridian_vanilla_damage.armor.legs": "护住：骨盆、大腿、小腿",
-  "tooltip.meridian_vanilla_damage.armor.feet": "护住：两足",
-  "message.meridian_vanilla_damage.first_injury": "红心是全身各处血量合起来的比例：掉到两颗以下，或者头被打空，人就死了。各处伤得怎样，按 %s 打开工作台，在「检视」页点身体看。",
+  "tooltip.meridian_vanilla_damage.armor.feet": "护住：双脚",
+  "message.meridian_vanilla_damage.first_injury": "生命值反映全身各部位的伤势总和：总生命值过低，或头部生命值归零都会死亡。按 %s 打开人物面板，在「检视」页点击身体即可查看各部位伤势。",
   "effect.meridian_vanilla_damage.burn": "灼伤",
-  "effect.meridian_vanilla_damage.chill": "寒侵"
+  "effect.meridian_vanilla_damage.chill": "受寒减速"
 }
