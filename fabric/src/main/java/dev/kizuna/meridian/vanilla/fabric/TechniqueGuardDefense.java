@@ -6,6 +6,7 @@ import dev.kizuna.meridian.protocol.pb.ActivityMessages.DamageAttachment;
 import dev.kizuna.meridian.server.BodyActivityExecution;
 import dev.kizuna.meridian.technique.server.TechniqueHost;
 import dev.kizuna.meridian.technique.fabric.TechniqueFabric;
+import dev.kizuna.meridian.technique.fabric.world.TechniqueGuardReactions;
 import dev.kizuna.meridian.technique.protocol.pb.TechniqueMessages.CastRequest;
 import dev.kizuna.meridian.technique.protocol.pb.TechniqueMessages.EndActiveRequest;
 import dev.kizuna.meridian.technique.protocol.pb.TechniqueMessages.Guard;
@@ -114,7 +115,7 @@ final class TechniqueGuardDefense {
     static Defense prepare(LivingEntity entity, DamageSource source, VanillaDamageBridge.PreparedHit hit,
                             OptionalDouble organShare, Optional<GuardState> observed) {
         Optional<GuardState> active = observed.filter(state -> state.bodyId().equals(hit.body().getId()));
-        Defense unchanged = new Defense(active, Optional.empty(), 1);
+        Defense unchanged = new Defense(active, Optional.empty(), 1, source);
         if (active.isEmpty() || organShare.isPresent() || excluded(source)) {
             return unchanged;
         }
@@ -128,7 +129,7 @@ final class TechniqueGuardDefense {
                 guard.getAngle().getValue()) || !hit.redirectGuard()) {
             return unchanged;
         }
-        return new Defense(active, active, guard.getDamageMultiplier().getValue());
+        return new Defense(active, active, guard.getDamageMultiplier().getValue(), source);
     }
 
     private static boolean excluded(DamageSource source) {
@@ -166,9 +167,12 @@ final class TechniqueGuardDefense {
         return new GuardRules.Direction(vector.x, vector.z);
     }
 
-    record Defense(Optional<GuardState> active, Optional<GuardState> guarded, double multiplier) {
+    record Defense(Optional<GuardState> active, Optional<GuardState> guarded, double multiplier,
+                   DamageSource source) {
         void afterCommit(LivingEntity entity, BodySnapshot body) {
             // commitIntegrated 已返回，才允许功法库提交收势活动；未挡的手臂命中也能触发撤防。
+            // 守式真挡住了这一下：交给功法库记下守式还手（推开、瞬格），它在刻末结算；没写还手的守式什么也不做。
+            guarded.ifPresent(state -> TechniqueGuardReactions.blocked(entity, source, state));
             if (active.isEmpty() || body.getVitality().getDead()
                     || VanillaDamageFabric.preferences().guard().selectArm(body).isPresent()) {
                 return;

@@ -65,3 +65,51 @@ definitions {
     support { role: AI_ROLE_GUARD }
   }
 }
+definitions {
+  id: "meridian_damage_test:reacting_guard"
+  version: 1
+  category: DEFENSE
+  minimum_realm: WANDERING_QI
+  innate: true
+  slots {
+    id: "arms" module: TISSUE tags: "human:arm_muscle"
+    minimum_count: 1 maximum_count: 2
+  }
+  body_scaling {
+    slot_ids: "arms"
+    ability: STRENGTH
+    minimum { value: 0.5 unit: RATIO }
+    maximum { value: 2 unit: RATIO }
+  }
+  cost {}
+  phases {
+    warmup_millis: 200
+    active_duration: ACTIVE_DURATION_UNTIL_RELEASE
+    recovery_millis: 300
+    interruptible_by_damage: true
+  }
+  cooldown_millis: 0
+  effects {
+    at_millis: 200
+    guard {
+      angle { value: 120 unit: DEGREE }
+      damage_multiplier { value: 0.7 unit: RATIO }
+      damage_tags: "meridian:melee"
+      damage_tags: "minecraft:is_projectile"
+      damage_tags: "meridian_damage_test:guard_candidate"
+      reaction {
+        shove { kind: SHOVE_PUSH distance { value: 1 unit: METER } }
+        parry_window_millis: 250
+        stagger_millis: 600
+      }
+    }
+  }
+  ai_hints {
+    minimum_distance { value: 0 unit: METER }
+    maximum_distance { value: 0 unit: METER }
+    maximum_hp_ratio { value: 1 unit: RATIO }
+    minimum_qi_ratio { value: 0 unit: RATIO }
+    category_weight { value: 1 unit: RATIO }
+    support { role: AI_ROLE_GUARD }
+  }
+}
