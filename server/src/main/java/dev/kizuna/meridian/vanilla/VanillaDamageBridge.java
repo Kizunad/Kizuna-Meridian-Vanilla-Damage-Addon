@@ -34,6 +34,8 @@ import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /** 每个事件先确定唯一执行方，再向同一宿主提交受版本保护的意图。 */
@@ -43,6 +45,9 @@ public final class VanillaDamageBridge {
     private final DamagePreferences preferences;
     private final List<BodyDamageIntegration> integrations;
     private final List<AttackEffectProvider> attackEffectProviders;
+    private static final Set<FailureCode> UNAVAILABLE = Set.of(FailureCode.BODY_PAUSED);
+    private final Set<FailureCode> warnedUnavailable = ConcurrentHashMap.newKeySet();
+    private volatile Consumer<FailureCode> unavailableWarnings = code -> { };
     private final Map<String, Set<String>> appliedAttackEffects = new HashMap<>();
 
     public VanillaDamageBridge(List<BodyHealthHost> hosts, DamagePreferences preferences,
@@ -149,6 +154,10 @@ public final class VanillaDamageBridge {
             FailureCode code = response.getFailure().getCode();
             if (code == FailureCode.TISSUE_LOAD_EXCEEDED || code == FailureCode.MODULE_UNAVAILABLE) {
                 return rules.coefficients().exhausted();
+            }
+            if (unavailable(code)) {
+                // 读完身体后、记做功前宿主暂停了它：这一下不记账，按原版力道。
+                return 1;
             }
             throw VanillaDamageErrors.hostRejected(code);
         }
@@ -717,18 +726,27 @@ public final class VanillaDamageBridge {
 
     private Optional<Binding> inspect(String subjectId) {
         // 查询所有宿主以检查唯一归属；拒绝和未绑定有不同含义，不能静默换账本。读身体直接拿对象，不过字节。
+        // 宿主认领了但身体暂时拿不出来（暂停）时，这一下不碰身体、退回原版结算；别的宿主也认领就仍按重复认领报错。
         Binding binding = null;
+        boolean unavailable = false;
         for (BodyHealthHost host : hosts) {
             Optional<BodySnapshot> body;
             try {
                 body = host.inspect(subjectId);
             } catch (BodyHealthHost.Rejected rejected) {
-                throw VanillaDamageErrors.hostRejected(rejected.code());
+                if (!unavailable(rejected.code())) {
+                    throw VanillaDamageErrors.hostRejected(rejected.code());
+                }
+                if (binding != null || unavailable) {
+                    throw VanillaDamageErrors.duplicateHost();
+                }
+                unavailable = true;
+                continue;
             }
             if (body.isEmpty()) {
                 continue;
             }
-            if (binding != null) {
+            if (binding != null || unavailable) {
                 throw VanillaDamageErrors.duplicateHost();
             }
             binding = new Binding(host, body.get());
@@ -736,21 +754,48 @@ public final class VanillaDamageBridge {
         return Optional.ofNullable(binding);
     }
 
+    /**
+     * 宿主认领了身份、但身体此刻拿不出来的拒绝（目前只有 BODY_PAUSED）：调用方这一下按原版结算，每种原因警告一次。
+     * 其余拒绝是真正的错误，照旧抛出。
+     */
+    private boolean unavailable(FailureCode code) {
+        if (!UNAVAILABLE.contains(code)) {
+            return false;
+        }
+        if (warnedUnavailable.add(code)) {
+            unavailableWarnings.accept(code);
+        }
+        return true;
+    }
+
+    /** 身体暂时拿不出来而退回原版结算时的警告出口（每种原因一次）；Fabric 层接到自己的日志上。 */
+    public void onUnavailableBody(Consumer<FailureCode> warnings) {
+        this.unavailableWarnings = java.util.Objects.requireNonNull(warnings);
+    }
+
     /** 已提交的身体：问各宿主的 committed，不推进时间、不建身；没有宿主认领时为空。 */
     public Optional<BodySnapshot> committedBody(String subjectId) {
         // 只读已有快照，归属检查同 inspect：两个宿主都认领就是错。
         Optional<BodySnapshot> found = Optional.empty();
+        boolean unavailable = false;
         for (BodyHealthHost host : hosts) {
             Optional<BodySnapshot> body;
             try {
                 body = host.committed(subjectId);
             } catch (BodyHealthHost.Rejected rejected) {
-                throw VanillaDamageErrors.hostRejected(rejected.code());
+                if (!unavailable(rejected.code())) {
+                    throw VanillaDamageErrors.hostRejected(rejected.code());
+                }
+                if (found.isPresent() || unavailable) {
+                    throw VanillaDamageErrors.duplicateHost();
+                }
+                unavailable = true;
+                continue;
             }
             if (body.isEmpty()) {
                 continue;
             }
-            if (found.isPresent()) {
+            if (found.isPresent() || unavailable) {
                 throw VanillaDamageErrors.duplicateHost();
             }
             found = body;

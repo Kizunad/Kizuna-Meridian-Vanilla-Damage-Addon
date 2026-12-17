@@ -76,6 +76,8 @@ public final class VanillaDamageFabric implements ModInitializer {
     /** 原版受伤动作的时长（tick）。 */
     private static final int HURT_PRESENTATION_TICKS = 10;
     private static final Logger LOGGER = LoggerFactory.getLogger("meridian_vanilla_damage");
+    private static final boolean DEVELOPMENT = FabricLoader.getInstance().isDevelopmentEnvironment();
+    private static final java.util.Set<String> CONTAINED = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private static final Map<LivingEntity, DamageSource> pendingDeaths = new IdentityHashMap<>();
     private static final Map<LivingEntity, Deque<AttackEffectMessages.StatusEffect>> pendingStatusEffects =
             new IdentityHashMap<>();
@@ -699,6 +701,8 @@ public final class VanillaDamageFabric implements ModInitializer {
         var integrations = loader.getEntrypoints("meridian_damage_integration", BodyDamageIntegration.class);
         var providers = loader.getEntrypoints(AttackEffectProvider.ENTRYPOINT, AttackEffectProvider.class);
         bridge = new VanillaDamageBridge(hosts, preferences, integrations, providers);
+        bridge.onUnavailableBody(code -> LOGGER.warn(
+                "身体宿主认领了实体但身体暂时拿不出来（{}），这类出手和受击先按原版结算；同一原因只提示这一次", code));
         TechniqueGuardDefense.register(bridge);
     }
 
@@ -727,6 +731,18 @@ public final class VanillaDamageFabric implements ModInitializer {
         if (!source.is(VanillaDamageTypeTags.MELEE)) {
             return 1;
         }
+        try {
+            return strikeCoefficientChecked(attacker, source, vanillaDamage);
+        } catch (RuntimeException failure) {
+            // 正式包接住：这一下不记做功、按原版力道。
+            contain("strikeCoefficient", VanillaDamageErrors.DAMAGE_FAILED + " attacker="
+                    + attacker.getStringUUID() + " vanillaHp=" + vanillaDamage, failure);
+            return 1;
+        }
+    }
+
+    private static double strikeCoefficientChecked(LivingEntity attacker, DamageSource source,
+                                                   double vanillaDamage) {
         MuscleRules.Arm mainArm = mainArm(attacker);
         MuscleRules.Grip grip = VanillaDamageTypeTags.grip(source);
         if (source.is(VanillaDamageTypeTags.LEG)) {
@@ -852,10 +868,14 @@ public final class VanillaDamageFabric implements ModInitializer {
             var part = hit.target().filter(HealthTarget::hasPartId).map(HealthTarget::getPartId);
             return Optional.of((float) IncomingDamage.apply(entity, source, frame.kind, part, remainingDamage));
         } catch (RuntimeException failure) {
-            // 必需接线失败不能改走原版 HP；记录上下文后向调用方暴露错误。
-            LOGGER.error(VanillaDamageErrors.DAMAGE_FAILED + " subject=" + entity.getStringUUID()
+            // 开发和测试照抛，暴露接线错误；正式包接住，这一下不落身体、退回原版护甲和扣血。
+            contain("prepareArmor", VanillaDamageErrors.DAMAGE_FAILED + " subject=" + entity.getStringUUID()
                     + " source=" + sourceId + " rawHp=" + rawDamage, failure);
-            throw failure;
+            DamageFrame frame = frames.peek();
+            frame.hit = null;
+            frame.defense = null;
+            frame.weapon = null;
+            return Optional.empty();
         }
     }
 
@@ -1068,9 +1088,10 @@ public final class VanillaDamageFabric implements ModInitializer {
             }
             return true;
         } catch (RuntimeException failure) {
-            LOGGER.error(VanillaDamageErrors.DAMAGE_FAILED + " subject=" + entity.getStringUUID()
+            // 正式包接住后交回原版 setHealth，这一下只扣原版血。
+            contain("applyBodyDamage", VanillaDamageErrors.DAMAGE_FAILED + " subject=" + entity.getStringUUID()
                     + " hpAfterEffects=" + damageAfterEffects, failure);
-            throw failure;
+            return false;
         }
     }
 
@@ -1145,6 +1166,20 @@ public final class VanillaDamageFabric implements ModInitializer {
         VanillaInfusions.land(entity);
     }
 
+    /**
+     * 伤害事件里的错误：开发环境（含 GameTest）记录后照抛；正式包按「错误不许崩游戏」接住，
+     * 同一处同一种错误只警告一次，调用方随后退回原版结算。
+     */
+    private static void contain(String where, String detail, RuntimeException failure) {
+        if (DEVELOPMENT) {
+            LOGGER.error(detail, failure);
+            throw failure;
+        }
+        if (CONTAINED.add(where + "|" + failure.getClass().getName() + "|" + failure.getMessage())) {
+            LOGGER.warn("{}；这一下退回原版结算，同一处同一种错误只提示这一次", detail, failure);
+        }
+    }
+
     private static void confirmDeath(LivingEntity entity) {
         // 外部死亡只确认死态并保留局部 HP，玩家重生恢复由 Human 显式命令处理。
         if (entity.level().isClientSide()) {
@@ -1156,8 +1191,8 @@ public final class VanillaDamageFabric implements ModInitializer {
         try {
             bridge.died(entity.getStringUUID());
         } catch (RuntimeException failure) {
-            LOGGER.error(VanillaDamageErrors.DAMAGE_FAILED + " subject=" + entity.getStringUUID(), failure);
-            throw failure;
+            // 正式包接住：原版死亡照常走完，身体这次没记上死态。
+            contain("confirmDeath", VanillaDamageErrors.DAMAGE_FAILED + " subject=" + entity.getStringUUID(), failure);
         }
     }
 

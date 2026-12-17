@@ -16,11 +16,13 @@
       "dev.kizuna.meridian.vanilla.test.GuardGameTest",
       "dev.kizuna.meridian.vanilla.test.GuardReactionGameTest",
       "dev.kizuna.meridian.vanilla.test.BlockedAttackGameTest",
-      "dev.kizuna.meridian.vanilla.test.NoAttackerAimGameTest"
+      "dev.kizuna.meridian.vanilla.test.NoAttackerAimGameTest",
+      "dev.kizuna.meridian.vanilla.test.PausedBodyGameTest"
     ],
     "meridian_health_host": [
       "dev.kizuna.meridian.vanilla.test.DamageGameTest",
-      "dev.kizuna.meridian.vanilla.test.GuardTestHost"
+      "dev.kizuna.meridian.vanilla.test.GuardTestHost",
+      "dev.kizuna.meridian.vanilla.test.PausedBodyGameTest"
     ],
     "meridian_technique_host": ["dev.kizuna.meridian.vanilla.test.GuardTestHost$Techniques"],
     "meridian_attack_effect": ["dev.kizuna.meridian.vanilla.test.DamageGameTest$TestAttackEffectProvider"]
