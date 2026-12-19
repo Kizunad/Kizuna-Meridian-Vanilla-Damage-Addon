@@ -86,13 +86,26 @@ public final class GuardRulesTest {
     }
 
     @Test
+    public void struckForearmGuardsItselfWhileItStillHasHp() throws IOException {
+        GuardRules rules = DamagePreferences.parse(configuration()).guard();
+        assertTrue(rules.usableArm(body(ARM_HP, LOW_HP), RIGHT));
+        assertFalse(rules.usableArm(body(ARM_HP, 0), RIGHT));
+        assertFalse(rules.usableArm(body(TEMPLATE, LEFT), RIGHT));
+        assertFalse(rules.usableArm(body(TEMPLATE, "left_upper_arm", LEFT, RIGHT), "left_upper_arm"));
+        assertFalse(rules.usableArm(body("test:other", LEFT, RIGHT), LEFT));
+    }
+
+    @Test
     public void coverageUsesAnatomyAfterHeadNeckAimSelection() throws IOException {
         DamagePreferences preferences = DamagePreferences.parse(configuration());
-        var body = body(TEMPLATE, "head", "neck", "chest", "abdomen", "pelvis", "left_thigh", LEFT, RIGHT);
-        for (String part : List.of("head", "neck", "chest", "abdomen", "pelvis")) {
-            assertTrue(preferences.guard().covers(TEMPLATE, preferences.anatomyGroup(body, part)));
+        var body = body(TEMPLATE, "head", "neck", "chest", "abdomen", "pelvis", "left_upper_arm", LEFT, RIGHT,
+                "right_hand", "left_thigh", "right_lower_leg", "left_foot");
+        for (String part : List.of("head", "neck", "chest", "abdomen", "pelvis", "left_upper_arm", LEFT, RIGHT,
+                "right_hand")) {
+            assertTrue(part, preferences.guard().covers(TEMPLATE, preferences.anatomyGroup(body, part)));
         }
-        for (String part : List.of("left_thigh", LEFT, RIGHT, "unknown")) {
+        // 腿组不护：瞄腿的式绕开格挡。
+        for (String part : List.of("left_thigh", "right_lower_leg", "left_foot", "unknown")) {
             assertFalse(preferences.guard().covers(TEMPLATE, preferences.anatomyGroup(body, part)));
         }
         List<String> expectedParts = List.of("head", "neck");
@@ -115,6 +128,36 @@ public final class GuardRulesTest {
         assertEquals(LEFT, preferences.guard().selectArm(body(ARM_HP, ARM_HP)).orElseThrow());
         assertTrue(preferences.guard().covers(TEMPLATE, preferences.anatomyGroup(body(TEMPLATE, "neck"), "neck")));
         assertArrayEquals(original, Files.readAllBytes(path));
+    }
+
+    @Test
+    public void oldHeadAndTorsoExportAlsoGuardsArms() throws IOException {
+        // 旧版导出的覆盖组一字不差时按随包新默认读，文件不改写；服主改过的、解剖表里没有臂组的照写的。
+        var path = temporary.newFile("guard-head-torso.toml").toPath();
+        String oldGuard = defaultGuard().replace("[\"head\", \"torso\", \"arms\"]", "[\"head\", \"torso\"]");
+        byte[] original = configuration().replace(defaultGuard(), oldGuard).getBytes(StandardCharsets.UTF_8);
+        Files.write(path, original);
+        DamagePreferences upgraded = DamagePreferences.load(path);
+        var body = body(TEMPLATE, "left_upper_arm", "right_hand", "left_thigh");
+        assertTrue(upgraded.guard().covers(TEMPLATE, upgraded.anatomyGroup(body, "left_upper_arm")));
+        assertTrue(upgraded.guard().covers(TEMPLATE, upgraded.anatomyGroup(body, "right_hand")));
+        assertFalse(upgraded.guard().covers(TEMPLATE, upgraded.anatomyGroup(body, "left_thigh")));
+        assertEquals(List.of("guard.\"human:adult\".covers"), upgraded.bundledGroups());
+        assertArrayEquals(original, Files.readAllBytes(path));
+
+        String torsoOnly = defaultGuard().replace("[\"head\", \"torso\", \"arms\"]", "[\"torso\", \"head\"]");
+        var edited = DamagePreferences.parse(configuration().replace(defaultGuard(), torsoOnly));
+        assertFalse(edited.guard().covers(TEMPLATE, edited.anatomyGroup(body, "left_upper_arm")));
+        assertEquals(List.of(), edited.bundledGroups());
+
+        String noArmGroup = configuration().replace(defaultGuard(), oldGuard)
+                .replace("arms = [\"left_upper_arm\", \"left_forearm\", \"left_hand\", \"right_upper_arm\", "
+                        + "\"right_forearm\", \"right_hand\"]", "limbs = [\"left_upper_arm\", \"left_forearm\", "
+                        + "\"left_hand\", \"right_upper_arm\", \"right_forearm\", \"right_hand\"]");
+        var withoutArms = DamagePreferences.parse(noArmGroup);
+        assertEquals(List.of(), withoutArms.bundledGroups());
+        assertFalse(withoutArms.guard().covers(TEMPLATE, withoutArms.anatomyGroup(body, "left_upper_arm")));
+        assertTrue(withoutArms.guard().covers(TEMPLATE, withoutArms.anatomyGroup(body(TEMPLATE, "neck"), "neck")));
     }
 
     @Test
@@ -207,7 +250,7 @@ public final class GuardRulesTest {
         return """
                 [guard."human:adult"]
                 parts = ["left_forearm", "right_forearm"]
-                covers = ["head", "torso"]
+                covers = ["head", "torso", "arms"]
                 """;
     }
 

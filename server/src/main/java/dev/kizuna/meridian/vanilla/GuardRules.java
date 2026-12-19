@@ -27,14 +27,15 @@ public final class GuardRules {
     }
 
     static GuardRules parse(Map<String, TomlTable> templates, Map<String, Map<String, List<String>>> anatomies,
-                            Weapon weapon) {
+                            Weapon weapon, BundledGroups bundledGroups) {
+        // 旧版导出的人体覆盖组按随包新默认读；其余逐模板照写的校验。
         var profiles = new HashMap<String, Profile>();
         for (var entry : templates.entrySet()) {
             String templateId = entry.getKey();
             var profile = entry.getValue();
             Map<String, List<String>> anatomy = anatomies.getOrDefault(templateId, Map.of());
             List<String> parts = strings(profile, "parts");
-            List<String> covers = strings(profile, "covers");
+            List<String> covers = bundledGroups.guardCovers(templateId, strings(profile, "covers"), anatomy);
             Set<String> knownParts = new HashSet<>();
             anatomy.values().forEach(knownParts::addAll);
             if (!knownParts.containsAll(parts) || !anatomy.keySet().containsAll(covers)
@@ -105,6 +106,17 @@ public final class GuardRules {
             }
         }
         return Optional.ofNullable(selected);
+    }
+
+    public boolean usableArm(BodySnapshot body, String partId) {
+        // 打在挡位本身上：这条臂还在、还有 HP，就由它自己架住，不改去另一条。
+        Profile profile = profiles.get(body.getTemplate().getId());
+        if (profile == null || body.getVitality().getDead() || !profile.parts().contains(partId)) {
+            return false;
+        }
+        boolean exists = body.getStructure().getPartsList().stream().anyMatch(part -> part.getId().equals(partId));
+        return exists && body.getPartStatesList().stream()
+                .anyMatch(part -> part.getId().equals(partId) && part.getHp() > 0);
     }
 
     public boolean covers(String templateId, Optional<String> anatomyGroup) {

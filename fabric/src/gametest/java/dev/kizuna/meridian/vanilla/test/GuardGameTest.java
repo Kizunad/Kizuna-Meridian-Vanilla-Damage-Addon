@@ -164,7 +164,7 @@ public final class GuardGameTest {
 
     @GameTest(maxTicks = DEFAULT_TIMEOUT)
     public void guardNotificationFreezesIdentityOnBothPaths(GameTestHelper context) {
-        // 同次命中只通知一次，身份取判定时的守，原前臂命中不能冒充格挡。
+        // 同次命中只通知一次，身份取判定时的守，腿上的命中不能冒充格挡。
         for (HitPath path : HitPath.values()) {
             try (var scene = guarding(context, ARM_HP, ARM_HP)) {
                 GuardState guard = TechniqueFabric.service().activeGuard(scene.target().getUUID()).orElseThrow();
@@ -181,7 +181,7 @@ public final class GuardGameTest {
                         "背后命中不报告格挡");
             }
         }
-        assertUnguardedNotification(context, LEFT, VanillaDamageFabric.DirectExtras.NONE);
+        assertUnguardedNotification(context, "left_thigh", VanillaDamageFabric.DirectExtras.NONE);
         var extras = new VanillaDamageFabric.DirectExtras(OptionalDouble.of(ORGAN_SHARE), HALF_ARMOR, List.of());
         assertUnguardedNotification(context, "chest", extras);
         context.succeed();
@@ -259,7 +259,7 @@ public final class GuardGameTest {
 
     private static void assertUnguardedNotification(GameTestHelper context, String part,
                                                     VanillaDamageFabric.DirectExtras extras) {
-        // 未改点的原前臂伤与透劲都正常通知，但成功格挡事实必须为空。
+        // 未改点的腿伤与透劲都正常通知，但成功格挡事实必须为空。
         try (var scene = guarding(context, ARM_HP, ARM_HP)) {
             var events = observe(scene);
             damage(scene.target(), scene.source(), part, extras);
@@ -387,7 +387,8 @@ public final class GuardGameTest {
     }
 
     @GameTest(maxTicks = DEFAULT_TIMEOUT)
-    public void onlyHeadAndTorsoAnatomyGroupsAreCovered(GameTestHelper context) {
+    public void headTorsoAndArmsAreCoveredButLegsAreNot(GameTestHelper context) {
+        // 头、躯干改落前臂；打在前臂上由这条臂自己架住；腿不护，瞄腿的式绕开格挡。
         for (String part : List.of("head", "neck", "chest", "abdomen", "pelvis")) {
             try (var scene = guarding(context, ARM_HP, ARM_HP)) {
                 scene.direct(part);
@@ -401,7 +402,7 @@ public final class GuardGameTest {
         }
         try (var scene = guarding(context, ARM_HP, ARM_HP)) {
             scene.direct(RIGHT);
-            close(context, hp(scene.target(), RIGHT), ARM_HP - DOSE, "手臂原命中照旧");
+            close(context, hp(scene.target(), RIGHT), ARM_HP - GUARDED_DOSE, "打在前臂上也算挡住");
             close(context, hp(scene.target(), LEFT), ARM_HP, "不能把手臂命中改去另一条臂");
         }
         context.succeed();
@@ -480,8 +481,10 @@ public final class GuardGameTest {
 
     @GameTest(maxTicks = DEFAULT_TIMEOUT)
     public void lastArmDestroyedByUncoveredHitAlsoEndsGuard(GameTestHelper context) {
+        // 前臂本身也在护的范围里，没挡住的前臂伤只能从扇面外来。
         try (var scene = guarding(context, LOW_HP, 0)) {
             int before = activities(scene.target());
+            scene.moveAttacker(REAR_ANGLE);
             scene.direct(LEFT);
             context.assertTrue(TechniqueFabric.service().activeGuard(scene.target().getUUID()).isEmpty(),
                     "没有挡住的前臂伤也必须触发毁尽撤防");

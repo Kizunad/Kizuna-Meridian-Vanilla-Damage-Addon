@@ -228,15 +228,19 @@ Damage 直接读取功法库 `TechniqueService.activeGuard` 返回的生效段�
 ```toml
 [guard."human:adult"]
 parts = ["left_forearm", "right_forearm"]
-covers = ["head", "torso"]
+covers = ["head", "torso", "arms"]
 
 [guard_weapon]
 forearm_share = 0.1
 durability_per_damage = 1.0
 ```
 
-`parts` 是按顺序声明的挡位，`covers` 引用 `anatomies` 的组名。随包人体只登记两条前臂，护头与躯干；
-颈归头，胸、腹和骨盆归躯干。`aims.head_neck` 只负责原选点，不是覆盖组。
+`parts` 是按顺序声明的挡位，`covers` 引用 `anatomies` 的组名。随包人体只登记两条前臂，护头、躯干和手臂；
+颈归头，胸、腹和骨盆归躯干，上臂、前臂和手归手臂。腿组不护：瞄腿的式、随机落到腿上的一击都绕开格挡。
+`aims.head_neck` 只负责原选点，不是覆盖组。
+打在还有 HP 的那条挡位前臂上，由这条前臂自己接；其余被护部位按下面的选臂规则改落前臂。
+旧版导出的文件里人体覆盖组仍是 `["head", "torso"]` 一字不差时，读取时按随包新默认加上手臂、不改写文件，
+启动日志列出 `guard."human:adult".covers`；服主改过这一行，或解剖表里没有非空的 `arms` 组，就照文件。
 配置缺少整个 `guard` 节时只在读取时补随包默认，不重写用户文件；显式配置优先，`[guard]` 空表关闭全部模板。
 显式挡位和覆盖组数组必须非空、无重复，且在该模板解剖表中有对应引用。未配置模板不能借用人体挡位。
 身体实际缺失的挡位或 HP 为零的挡位不参与选臂；剩余挡位中 HP 最高者接击，同血量按配置顺序选取。

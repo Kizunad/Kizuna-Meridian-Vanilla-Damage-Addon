@@ -441,7 +441,10 @@ public final class VanillaDamageBridge {
             if (!rules.covers(body.getTemplate().getId(), group)) {
                 return false;
             }
-            Optional<String> arm = rules.selectArm(body);
+            // 打在还能用的挡位上就由这条臂接；其余部位交给 HP 较高的那条。
+            Optional<String> arm = target.filter(HealthTarget::hasPartId).map(HealthTarget::getPartId)
+                    .filter(part -> rules.usableArm(body, part))
+                    .or(() -> rules.selectArm(body));
             if (arm.isEmpty()) {
                 return false;
             }

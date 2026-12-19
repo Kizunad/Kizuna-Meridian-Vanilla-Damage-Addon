@@ -100,13 +100,13 @@ public final class DamagePreferences {
         var attackers = parseAttackers(config, defaults);
         var armorTable = configTable(config, "armor", VanillaDamageErrors.ARMOR_COVERAGE);
         ArmorRules armor = ArmorRules.parse(armorTable, defaults, bundledGroups);
-        CombatSettings combat = parseCombatSettings(config, anatomies, defaults);
+        CombatSettings combat = parseCombatSettings(config, anatomies, defaults, bundledGroups);
         return new DamagePreferences(scale, groups, attackers, armor, combat, bundledGroups.used());
     }
 
     private static CombatSettings parseCombatSettings(TomlTable config,
                                                        Map<String, Map<String, List<String>>> anatomies,
-                                                       TemplateDamageDefaults defaults) {
+                                                       TemplateDamageDefaults defaults, BundledGroups bundledGroups) {
         AttackSettings attack = parseAttackSettings(config);
         TomlTable muscleTable = configTable(config, "muscle", VanillaDamageErrors.MUSCLE);
         Object templateValue = muscleTable.get("templates");
@@ -117,7 +117,7 @@ public final class DamagePreferences {
         MuscleRules muscle = MuscleRules.parse(muscleTable,
                 defaults.tables(configuredTemplates, "muscle", VanillaDamageErrors.MUSCLE));
         StaggerRules stagger = StaggerRules.parse(configTable(config, "stagger", VanillaDamageErrors.STAGGER));
-        GuardRules guard = parseGuard(config, anatomies, defaults);
+        GuardRules guard = parseGuard(config, anatomies, defaults, bundledGroups);
         return new CombatSettings(attack, muscle, stagger, guard);
     }
 
@@ -264,18 +264,18 @@ public final class DamagePreferences {
     }
 
     private static GuardRules parseGuard(TomlTable config, Map<String, Map<String, List<String>>> anatomies,
-                                         TemplateDamageDefaults defaults) {
+                                         TemplateDamageDefaults defaults, BundledGroups bundledGroups) {
         TomlTable guardTable = configTable(config, "guard", VanillaDamageErrors.GUARD);
         var weapon = GuardRules.Weapon.parse(configTable(config, "guard_weapon", VanillaDamageErrors.GUARD_WEAPON));
         var profiles = defaults.tables(guardTable, "guard", VanillaDamageErrors.GUARD);
         if (config.get("guard") != null) {
-            return GuardRules.parse(profiles, anatomies, weapon);
+            return GuardRules.parse(profiles, anatomies, weapon, bundledGroups);
         }
         // 旧文件缺 guard 时，随包守式仍在随包解剖表中校验；新增模板按实际生效的解剖表校验。
         var validation = new HashMap<>(anatomies);
         var packaged = parseAnatomies(bundled(), new TemplateDamageDefaults());
         guardTable.keySet().forEach(id -> validation.put(id, packaged.get(id)));
-        return GuardRules.parse(profiles, validation, weapon);
+        return GuardRules.parse(profiles, validation, weapon, bundledGroups);
     }
 
     public GuardRules guard() {

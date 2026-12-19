@@ -33,7 +33,7 @@ public class OldConfigUpgradeTest {
 
         assertEquals(List.of("anatomies.\"human:adult\".head", "anatomies.\"human:adult\".torso",
                 "aims.\"human:adult\".head", "aims.\"human:adult\".trunk", "aims.\"human:adult\".unattributed",
-                "armor.coverage.\"human:adult\".arms"), preferences.bundledGroups());
+                "armor.coverage.\"human:adult\".arms", "guard.\"human:adult\".covers"), preferences.bundledGroups());
         var body = human("head", "neck", "chest", "abdomen", "pelvis", "left_hand", "right_foot");
         assertEquals(Set.of("chest", "abdomen", "pelvis", "left_hand", "right_foot"),
                 preferences.weights(body, NO_ATTACKER, "unattributed").keySet());
@@ -55,6 +55,15 @@ public class OldConfigUpgradeTest {
             assertEquals(part, fresh.coveredSlot(HUMAN, part), preferences.armor().coveredSlot(HUMAN, part));
             assertEquals(part, fresh.fallbackSlot(HUMAN, part), preferences.armor().fallbackSlot(HUMAN, part));
         }
+
+        // 格挡覆盖也和新装的服一致：护头、躯干和手臂，腿不护。
+        var guardBody = human("neck", "pelvis", "left_upper_arm", "right_forearm", "left_hand", "right_thigh");
+        for (String part : List.of("neck", "pelvis", "left_upper_arm", "right_forearm", "left_hand", "right_thigh")) {
+            DamagePreferences currentGuard = DamagePreferences.parse(bundled());
+            assertEquals(part, currentGuard.guard().covers(HUMAN, currentGuard.anatomyGroup(guardBody, part)),
+                    preferences.guard().covers(HUMAN, preferences.anatomyGroup(guardBody, part)));
+        }
+        assertTrue(preferences.guard().covers(HUMAN, preferences.anatomyGroup(guardBody, "left_upper_arm")));
     }
 
     @Test
@@ -72,7 +81,8 @@ public class OldConfigUpgradeTest {
                 .replace("head = [\"head\", \"neck\"]\nchest", "head = [\"head\", \"neck\", \"left_hand\"]\nchest");
         DamagePreferences preferences = load(edited);
 
-        assertEquals(List.of("armor.coverage.\"human:adult\".arms"), preferences.bundledGroups());
+        assertEquals(List.of("armor.coverage.\"human:adult\".arms", "guard.\"human:adult\".covers"),
+                preferences.bundledGroups());
         var body = human("head", "neck", "chest", "pelvis");
         assertEquals(Set.of("head", "neck", "chest", "pelvis"),
                 preferences.weights(body, NO_ATTACKER, "unattributed").keySet());

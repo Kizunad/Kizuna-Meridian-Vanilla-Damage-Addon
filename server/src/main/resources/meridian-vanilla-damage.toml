@@ -41,10 +41,10 @@ arms = ["left_upper_arm", "left_forearm", "left_hand", "right_upper_arm", "right
 legs = ["left_thigh", "left_lower_leg", "left_foot", "right_thigh", "right_lower_leg", "right_foot"]
 
 # 挡位按 HP 选取，相同 HP 按数组顺序；covers 引用 anatomies 的组名，不引用 aims。
-# 减伤、角度和可挡类型由当前守式提供。显式空表 [guard] 关闭全部模板的格挡。
+# 护头、躯干和手臂，打在腿上的不挡。减伤、角度和可挡类型由当前守式提供。显式空表 [guard] 关闭全部模板的格挡。
 [guard."human:adult"]
 parts = ["left_forearm", "right_forearm"]
-covers = ["head", "torso"]
+covers = ["head", "torso", "arms"]
 
 # 守式减伤后落到前臂的比例；其余部分按每点伤害的耐久代价由主手兵器承接。
 [guard_weapon]
