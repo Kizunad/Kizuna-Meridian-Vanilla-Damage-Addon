@@ -1,6 +1,5 @@
 package dev.kizuna.meridian.vanilla;
 
-import dev.kizuna.meridian.protocol.HealthHostProtobuf;
 import dev.kizuna.meridian.protocol.HealthProtobuf;
 import dev.kizuna.meridian.protocol.DamageIntegrationProtobuf;
 import dev.kizuna.meridian.protocol.pb.HealthHostMessages.DamageIntegrationContext;
@@ -145,8 +144,8 @@ public final class VanillaDamageBridge {
             return plan.coefficient();
         }
         HealthHostRequest request = exertionRequest(subjectId, body, plan);
-        HealthHostResponse response = HealthHostProtobuf.decodeResponse(
-                binding.host().exchange(HealthHostProtobuf.encodeRequest(request)));
+        // 进程内对象入口：宿主不再把整份身体编成字节、这边也不再解开校验一遍。
+        HealthHostResponse response = binding.host().handle(request);
         if (!response.getRequestId().equals(request.getRequestId())) {
             throw VanillaDamageErrors.hostRejected(VanillaDamageErrors.HOST_RESPONSE);
         }
@@ -831,9 +830,8 @@ public final class VanillaDamageBridge {
     }
 
     private HealthHostResponse exchange(BodyHealthHost host, HealthHostRequest request) {
-        // 解析生成消息之外还执行框架契约校验，防止把错配或拒绝当作成功结算。
-        HealthHostResponse response = HealthHostProtobuf.decodeResponse(
-                host.exchange(HealthHostProtobuf.encodeRequest(request)));
+        // 走宿主的对象入口；请求号、失败照旧核，防止把错配或拒绝当作成功结算。
+        HealthHostResponse response = host.handle(request);
         if (!response.getRequestId().equals(request.getRequestId())) {
             throw VanillaDamageErrors.hostRejected(VanillaDamageErrors.HOST_RESPONSE);
         }

@@ -78,6 +78,39 @@ public class DirectDamageExtrasTest {
     }
 
     @Test
+    public void writesGoThroughTheObjectEntryWithTheSameResult() throws IOException {
+        // 宿主覆写了对象入口时，伤害提交走它、不再编字节；结果和只认字节入口的宿主一样。
+        var bytesStore = new InMemoryBodyStore(List.of(body(List.of())), List.of());
+        var bytesBridge = new VanillaDamageBridge(List.of(host(bytesStore, new AtomicReference<>())), preferences(),
+                List.of(passThrough()));
+        var byBytes = bytesBridge.prepareDirect("subject", "test:poke", DamageKind.BLUNT, "chest").orElseThrow()
+                .commitIntegrated(DOSE, false /* bypassesDeathProtection */);
+
+        var objectStore = new InMemoryBodyStore(List.of(body(List.of())), List.of());
+        BodyHealthHost inner = host(objectStore, new AtomicReference<>());
+        var handled = new int[1];
+        BodyHealthHost objectHost = new BodyHealthHost() {
+            public byte[] exchange(byte[] payload) {
+                if (!HealthHostProtobuf.decodeRequest(payload).hasInspect()) {
+                    throw new AssertionError("写入走了字节入口");
+                }
+                return inner.exchange(payload);
+            }
+
+            public HealthHostResponse handle(dev.kizuna.meridian.protocol.pb.HealthHostMessages.HealthHostRequest request) {
+                handled[0]++;
+                return inner.handle(request);
+            }
+        };
+        var objectBridge = new VanillaDamageBridge(List.of(objectHost), preferences(), List.of(passThrough()));
+        var byObject = objectBridge.prepareDirect("subject", "test:poke", DamageKind.BLUNT, "chest").orElseThrow()
+                .commitIntegrated(DOSE, false /* bypassesDeathProtection */);
+        assertEquals(1, handled[0]);
+        assertEquals(byBytes.body(), byObject.body());
+        assertEquals(byBytes.before(), byObject.before());
+    }
+
+    @Test
     public void plainDirectDamageCarriesNothingExtra() throws IOException {
         // 不带附带的直接伤害和原来一样：策略看不到份额，身体上不多修正。
         var store = new InMemoryBodyStore(List.of(body(List.of())), List.of());
