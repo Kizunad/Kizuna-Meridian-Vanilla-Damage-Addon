@@ -583,16 +583,19 @@ public final class VanillaDamageBridge {
                     .setBody(result.body())
                     .setDeathPrevented(result.deathPrevented() && veto.isEmpty())
                     .build();
-            selected.integration().committed(DamageIntegrationProtobuf.encodeCommit(notification));
+            // 进程内传引用：身份、剂量、保命约束照核，两份身体不再编字节重校。
+            DamageIntegrationProtobuf.checkCommit(notification);
+            selected.integration().committed(notification);
             return result;
         }
 
         private PreparedIntegration selectIntegration(DamageIntegrationContext context) {
             // 同次伤害只接受一方认领，且集成方不能提高剂量或绕过禁用的保命来源。
             PreparedIntegration selected = null;
-            byte[] payload = DamageIntegrationProtobuf.encodeContext(context);
+            DamageIntegrationProtobuf.checkContext(context);
             for (BodyDamageIntegration integration : integrations) {
-                var candidate = DamageIntegrationProtobuf.decodePlan(integration.prepare(payload));
+                DamageIntegrationPlan candidate = integration.prepare(context);
+                DamageIntegrationProtobuf.checkPlan(candidate);
                 if (!candidate.getHandled()) {
                     continue;
                 }

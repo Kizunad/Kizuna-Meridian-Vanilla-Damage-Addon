@@ -153,7 +153,7 @@ public class DirectDamageExtrasTest {
                 .build();
     }
 
-    private static BodySnapshot body(List<BodyMessages.CapabilityModifier> modifiers) {
+    static BodySnapshot body(List<BodyMessages.CapabilityModifier> modifiers) {
         // 头和胸两个部位，胸上一块肌肉；可以预先带上若干修正。
         var head = new Anatomy.PartDefinition(new Anatomy.PartId("head"), "head", MAX_HP);
         var chest = new Anatomy.PartDefinition(new Anatomy.PartId("chest"), "chest", MAX_HP);
@@ -170,8 +170,8 @@ public class DirectDamageExtrasTest {
         return BodyProtobuf.fromMessage(BodyProtobuf.toMessage(plain).toBuilder().addAllModifiers(modifiers).build());
     }
 
-    private static BodyHealthHost host(InMemoryBodyStore store, AtomicReference<DamageBody> seen) {
-        // 正式处理器负责事务；伤害策略记下它看到的命令，把损失记在命中的部位上。
+    static BodyHealthHost host(InMemoryBodyStore store, AtomicReference<DamageBody> seen) {
+        // 正式处理器负责事务；伤害策略记下它看到的命令，把损失记在命中的部位上；一下够打空一个部位就算致死。
         var handler = new BodyCommandHandler<String>((caller, command) -> Optional.of(caller),
                 (caller, command, current) -> true,
                 (caller, current) -> TimeAdvancePlan.newBuilder().setTarget(BodyProtobuf.toTime(current.settledAt()))
@@ -183,7 +183,7 @@ public class DirectDamageExtrasTest {
                     seen.set(damage);
                     var loss = HpLoss.newBuilder().setTarget(damage.getHit()).setHp(damage.getDamageHp());
                     return HealthProtobuf.encodeResolution(
-                            DamageResolution.newBuilder().setLethal(false /* lethal */).addLosses(loss).build());
+                            DamageResolution.newBuilder().setLethal(damage.getDamageHp() >= MAX_HP).addLosses(loss).build());
                 });
         return payload -> {
             var request = HealthHostProtobuf.decodeRequest(payload);
@@ -220,7 +220,7 @@ public class DirectDamageExtrasTest {
         };
     }
 
-    private static DamagePreferences preferences() throws IOException {
+    static DamagePreferences preferences() throws IOException {
         // 用发布的内置配置，不另造一套默认值。
         try (var input = DamagePreferences.class.getResourceAsStream("/meridian-vanilla-damage.toml")) {
             return DamagePreferences.parse(new String(input.readAllBytes(), StandardCharsets.UTF_8));
