@@ -19,6 +19,7 @@ import dev.kizuna.meridian.protocol.pb.HealthMessages.DeathProtection;
 import dev.kizuna.meridian.protocol.pb.HealthMessages.Healing;
 import dev.kizuna.meridian.protocol.pb.HealthMessages.HealthResult;
 import dev.kizuna.meridian.protocol.pb.MeridianMessages.BodyCommand;
+import dev.kizuna.meridian.protocol.pb.MeridianMessages.ExertTissues;
 import dev.kizuna.meridian.protocol.pb.MeridianMessages.RequestEnvelope;
 import dev.kizuna.meridian.protocol.pb.MeridianMessages.FailureCode;
 import dev.kizuna.meridian.vanilla.protocol.pb.AttackEffectMessages;
@@ -168,11 +169,15 @@ public final class VanillaDamageBridge {
 
     private static HealthHostRequest exertionRequest(String subjectId, BodySnapshot body, MuscleRules.Plan plan) {
         // 身份与版本固定在做功前读取的快照，宿主不能替调用方刷新版本。
+        // 近战挥击是真实做功，声明了训练参数的手臂、腿部肌肉同时记训练负荷。
         String requestId = UUID.randomUUID().toString();
+        ExertTissues loads = plan.loads().toBuilder()
+                .setTraining(true)
+                .build();
         BodyCommand command = BodyCommand.newBuilder()
                 .setBodyId(body.getId())
                 .setExpectedRevision(body.getRevision())
-                .setExertTissues(plan.loads())
+                .setExertTissues(loads)
                 .build();
         RequestEnvelope exertion = RequestEnvelope.newBuilder()
                 .setProtocolVersion(1)

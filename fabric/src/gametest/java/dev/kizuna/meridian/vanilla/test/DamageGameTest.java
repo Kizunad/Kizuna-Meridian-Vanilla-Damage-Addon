@@ -448,7 +448,8 @@ public final class DamageGameTest implements BodyHealthHost {
             return HealthHostProtobuf.encodeResponse(response.setUnbound(true /* unbound */).build());
         }
         if (request.hasExertion()) {
-            var result = MeridianProtocol.decodeResponse(COMMANDS.handle("test", request.getExertion().toByteArray()));
+            var result = MeridianProtocol.decodeResponse(
+                    COMMANDS.handleExertion("test", request.getExertion().toByteArray()));
             if (result.hasFailure()) {
                 return HealthHostProtobuf.encodeResponse(response.setFailure(result.getFailure()).build());
             }

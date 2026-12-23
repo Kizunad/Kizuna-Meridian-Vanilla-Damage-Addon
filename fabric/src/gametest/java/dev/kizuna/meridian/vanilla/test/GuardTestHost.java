@@ -175,7 +175,7 @@ public final class GuardTestHost implements BodyHealthHost {
             }
         } else if (request.hasExertion()) {
             var result = MeridianProtocol.decodeResponse(
-                    COMMANDS.handle("health", request.getExertion().toByteArray()));
+                    COMMANDS.handleExertion("health", request.getExertion().toByteArray()));
             if (result.hasFailure()) {
                 return HealthHostProtobuf.encodeResponse(response.setFailure(result.getFailure()).build());
             }

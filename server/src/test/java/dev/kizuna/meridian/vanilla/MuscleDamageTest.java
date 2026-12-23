@@ -24,6 +24,9 @@ import static org.junit.Assert.*;
 
 /** 整体规则回归使用真实能力查询与原子做功命令，不模拟核心结算结果。 */
 public class MuscleDamageTest {
+    private static final double TRAINING_MAXIMUM_GROWTH = 0.5;
+    private static final double TRAINING_HALF_LIFE_SECONDS = 600;
+    private static final double TRAINING_JOULES_PER_GROWTH = 1_000;
     private static final double EPSILON = 1e-9;
     private static final double HALF_HEALTH = 50;
     private static final double HALF_COEFFICIENT = 0.5;
@@ -70,6 +73,33 @@ public class MuscleDamageTest {
         }
         assertEquals(0, fixture.exertions().get());
         assertEquals(beforeQueries, fixture.store().find(new BodyId("test:attacker")).orElseThrow());
+    }
+
+    @Test
+    public void strikeRecordsTrainingLoadOnlyOnTrainedMuscles() {
+        // 近战挥击是带训练标记的做功：声明训练参数的手臂记待巩固负荷，没声明的照常只加疲劳。
+        var message = body().toBuilder();
+        var training = BodyMessages.TissueTraining.newBuilder()
+                .setMaximumGrowth(TRAINING_MAXIMUM_GROWTH)
+                .setConsolidationHalfLifeSeconds(TRAINING_HALF_LIFE_SECONDS)
+                .setWorkJoulesPerGrowth(TRAINING_JOULES_PER_GROWTH)
+                .build();
+        for (var tissue : message.getStructureBuilder().getTissuesBuilderList()) {
+            if (tissue.getId().equals("right_muscle")) {
+                tissue.setTraining(training);
+            }
+        }
+        var fixture = fixture(message.build(), preferences());
+        fixture.bridge().exertStrike("attacker", RIGHT, MAIN_HAND, ARM_VANILLA_DAMAGE);
+        var after = BodyProtobuf.toMessage(fixture.store().find(new BodyId("test:attacker")).orElseThrow());
+        assertEquals(1, fixture.exertions().get());
+        for (var state : after.getTissueStatesList()) {
+            if (state.getId().equals("right_muscle")) {
+                assertTrue(state.getPendingTrainingLoad() > 0);
+            } else {
+                assertEquals(0, state.getPendingTrainingLoad(), 0);
+            }
+        }
     }
 
     @Test
@@ -402,7 +432,7 @@ public class MuscleDamageTest {
             }
             if (request.hasExertion()) {
                 exertions.incrementAndGet();
-                var result = MeridianProtocol.decodeResponse(commands.handle("test:attacker",
+                var result = MeridianProtocol.decodeResponse(commands.handleExertion("test:attacker",
                         MeridianProtocol.encodeRequest(request.getExertion())));
                 if (result.hasFailure()) {
                     return HealthHostProtobuf.encodeResponse(response.setFailure(result.getFailure()).build());
