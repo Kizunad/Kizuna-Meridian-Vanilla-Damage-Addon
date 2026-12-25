@@ -98,7 +98,10 @@ final class VanillaInfusions {
         if (owner.isEmpty()) {
             return;
         }
-        LivingEntity resolved = owner.get();
+        IncomingDamage.keepingAbsorbed(target, () -> landExtras(target, owner.get(), main));
+    }
+
+    private static void landExtras(LivingEntity target, LivingEntity resolved, MainHit main) {
         if (main.source() instanceof HeatedStrike strike) {
             landing.add(target);
             try {
@@ -215,7 +218,8 @@ final class VanillaInfusions {
         }
         double bodyHp = VanillaDamageFabric.preferences().damageHp(damageHp);
         var damage = new VanillaDamageFabric.DirectDamage(target, source, partId.get(), bodyHp);
-        return VanillaDamageFabric.damageDirect(damage).isPresent();
+        // 被身外的一层整个吸收时没碰到身子，灼伤、寒侵、追加击退都不跟。
+        return VanillaDamageFabric.damageDirect(damage).isPresent() && !IncomingDamage.absorbed(target, source);
     }
 
     static boolean dealToVanilla(ServerLevel level, LivingEntity target, DamageSource source, double damageHp) {

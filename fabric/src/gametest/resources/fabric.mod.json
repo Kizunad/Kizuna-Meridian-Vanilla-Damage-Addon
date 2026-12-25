@@ -13,6 +13,7 @@
       "dev.kizuna.meridian.vanilla.test.DeathLootGameTest",
       "dev.kizuna.meridian.vanilla.test.DamageHintsGameTest",
       "dev.kizuna.meridian.vanilla.test.DamageInfusionGameTest",
+      "dev.kizuna.meridian.vanilla.test.DamageAbsorberGameTest",
       "dev.kizuna.meridian.vanilla.test.GuardGameTest",
       "dev.kizuna.meridian.vanilla.test.GuardReactionGameTest",
       "dev.kizuna.meridian.vanilla.test.BlockedAttackGameTest",

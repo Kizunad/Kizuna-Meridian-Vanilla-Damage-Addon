@@ -524,7 +524,7 @@ public final class DamageInfusionGameTest {
         return new EvokerFangs(target.level(), target.getX(), target.getY(), target.getZ(), 0, 0, owner);
     }
 
-    private static Mob infusedOwner(GameTestHelper context, ElementalInfusion infusion, long clockMillis) {
+    static Mob infusedOwner(GameTestHelper context, ElementalInfusion infusion, long clockMillis) {
         // 主人身体直接带一个已生效的附行，起点 0；测试宿主不推进身体时钟，停在给定时刻。
         Mob owner = context.spawn(UNBOUND_MOB, OWNER_X, SPAWN_Y, 0);
         Map<String, Any> addonProgress = Map.of(TechniqueState.KEY, infusionProgress(infusion));
@@ -555,7 +555,7 @@ public final class DamageInfusionGameTest {
         return index * LANE_SPACING;
     }
 
-    private static LivingEntity bodiedTarget(GameTestHelper context, int z, double hp) {
+    static LivingEntity bodiedTarget(GameTestHelper context, int z, double hp) {
         // 单部位的牛：没有护甲覆盖，扣多少就是主击与附伤的原值。
         LivingEntity target = context.spawn(EntityTypes.COW, TARGET_X, SPAWN_Y, z);
         DamageGameTest.bind(target, TEMPLATE, SHELL, hp);
@@ -581,7 +581,7 @@ public final class DamageInfusionGameTest {
         return infusion(HEAT);
     }
 
-    private static ElementalInfusion.Builder burning() {
+    static ElementalInfusion.Builder burning() {
         // 灼火样本带灼伤：20 tick 一共掉 1 HP。
         return heat().setBurnTicks(BURN_TICKS).setBurnDamage(Quantity.newBuilder()
                 .setValue(BURN_DAMAGE).setUnit(Unit.DAMAGE_POINT));
@@ -640,7 +640,7 @@ public final class DamageInfusionGameTest {
                 .build();
     }
 
-    private static DamageSource source(GameTestHelper context, LivingEntity attacker, String path) {
+    static DamageSource source(GameTestHelper context, LivingEntity attacker, String path) {
         // 测试伤害类型由本测试模组的数据包注册，造成伤害的实体就是攻击者本人。
         var registry = context.getLevel().registryAccess().lookupOrThrow(Registries.DAMAGE_TYPE);
         return new DamageSource(registry.getOrThrow(damageType(path)), attacker);

@@ -80,7 +80,7 @@ public final class DamageGameTest implements BodyHealthHost {
     static final EntityType<? extends Mob> UNBOUND_MOB = EntityTypes.BLAZE;
 
     private static final InMemoryBodyStore STORE = new InMemoryBodyStore(List.of(), List.of());
-    private static volatile String attackEffectTarget;
+    static volatile String attackEffectTarget;
     private static volatile String attackEffectFailureTarget;
     private static final AtomicInteger ATTACK_EFFECT_CALLS = new AtomicInteger();
     private static final double MUSCLE_HP = 100;

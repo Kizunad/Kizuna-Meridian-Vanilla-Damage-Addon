@@ -423,10 +423,11 @@ public final class VanillaDamageFabric implements ModInitializer {
     /**
      * 给刚挨了一下直接伤害的活物补原版的受伤表现：红闪、受伤动作、受伤声。
      * 直接伤害不经原版受伤入口，这些都没有；拳脚这类「打在身上」的调用方提交成功后调一次，药、毒照旧不闪。
-     * 不动无敌帧，也不击退；目标已经死了或正在死时不做，交给死亡同步。
+     * 不动无敌帧，也不击退；目标已经死了或正在死时不做，交给死亡同步。被身外的一层整个吸收时也不做。
      */
     public static void presentHurt(LivingEntity target, DamageSource source) {
-        if (!(target.level() instanceof ServerLevel level) || target.isDeadOrDying()) {
+        if (!(target.level() instanceof ServerLevel level) || target.isDeadOrDying()
+                || IncomingDamage.absorbed(target, source)) {
             return;
         }
         // 服务端自己也记上受伤动作的时长，和原版受伤入口记的一样；客户端的红闪和动作靠这条伤害事件。
@@ -682,6 +683,7 @@ public final class VanillaDamageFabric implements ModInitializer {
             bridge.clearAttackEffectState();
             VanillaStrikeContext.clear();
             VanillaInfusions.clear();
+            IncomingDamage.clear();
         });
     }
 

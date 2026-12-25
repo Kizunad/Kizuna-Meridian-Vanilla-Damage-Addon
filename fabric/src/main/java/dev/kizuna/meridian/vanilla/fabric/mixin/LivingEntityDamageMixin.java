@@ -1,14 +1,17 @@
 package dev.kizuna.meridian.vanilla.fabric.mixin;
 
+import dev.kizuna.meridian.vanilla.fabric.IncomingDamage;
 import dev.kizuna.meridian.vanilla.fabric.VanillaDamageFabric;
 import dev.kizuna.meridian.vanilla.fabric.VanillaStrikeContext;
 import dev.kizuna.meridian.vanilla.fabric.BlockedAttackBridge;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
@@ -78,6 +81,25 @@ public abstract class LivingEntityDamageMixin {
         boolean integrated = VanillaDamageFabric.applyBodyDamage(entity, source, Math.max(0, previousHealth - requestedHealth));
         if (!integrated) {
             entity.setHealth(requestedHealth);
+        }
+    }
+
+    @WrapOperation(method = "hurtServer", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/server/level/ServerLevel;broadcastDamageEvent(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/damagesource/DamageSource;)V"))
+    private void meridian$skipAbsorbedFlash(ServerLevel level, Entity target, DamageSource source,
+                                            Operation<Void> original) {
+        // 打在身外那一层上：红闪和受伤动作不出，表现由那一层自己给。
+        if (!IncomingDamage.absorbed((LivingEntity) (Object) this, source)) {
+            original.call(level, target, source);
+        }
+    }
+
+    @WrapOperation(method = "hurtServer", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/entity/LivingEntity;playHurtSound(Lnet/minecraft/world/damagesource/DamageSource;)V"))
+    private void meridian$skipAbsorbedCry(LivingEntity target, DamageSource source, Operation<Void> original) {
+        // 没伤着身子就不叫痛。
+        if (!IncomingDamage.absorbed(target, source)) {
+            original.call(target, source);
         }
     }
 
