@@ -17,10 +17,13 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /** 怪物偏好只决定选点，内部连带伤与死亡阈值交给生物内容包。 */
 public final class DamagePreferences {
     private static final double MAX_CONFIG_VALUE = 1000;
+    private static final double MAX_EXTRA_SPREAD = 100;
+    private static final Set<String> HUMANOID_GROUPS = Set.of("head", "torso", "arms", "legs");
     private final double hpPerVanillaHp;
     private final Map<String, Map<String, List<String>>> anatomies;
     private final Map<String, Map<String, List<String>>> aims;
@@ -31,6 +34,7 @@ public final class DamagePreferences {
     private final MuscleRules muscle;
     private final StaggerRules stagger;
     private final GuardRules guard;
+    private final ArrowRules arrows;
     private final List<String> bundledGroups;
 
     private DamagePreferences(double hpPerVanillaHp, TargetGroups groups,
@@ -48,6 +52,7 @@ public final class DamagePreferences {
         this.muscle = combat.muscle();
         this.stagger = combat.stagger();
         this.guard = combat.guard();
+        this.arrows = combat.arrows();
         this.bundledGroups = bundledGroups;
     }
 
@@ -118,7 +123,23 @@ public final class DamagePreferences {
                 defaults.tables(configuredTemplates, "muscle", VanillaDamageErrors.MUSCLE));
         StaggerRules stagger = StaggerRules.parse(configTable(config, "stagger", VanillaDamageErrors.STAGGER));
         GuardRules guard = parseGuard(config, anatomies, defaults, bundledGroups);
-        return new CombatSettings(attack, muscle, stagger, guard);
+        return new CombatSettings(attack, muscle, stagger, guard, parseArrows(config));
+    }
+
+    private static ArrowRules parseArrows(TomlTable config) {
+        // 旧配置文件没有这一节，按随包默认（开）读，不改写文件。
+        TomlTable arrows = configTable(config, "arrows", VanillaDamageErrors.ARROWS);
+        if (!(arrows.get("impact_height") instanceof Boolean enabled)) {
+            throw VanillaDamageErrors.invalidConfig(VanillaDamageErrors.ARROWS);
+        }
+        if (!(arrows.get("extra_spread") instanceof Number number)) {
+            throw VanillaDamageErrors.invalidConfig(VanillaDamageErrors.ARROWS);
+        }
+        double spread = number.doubleValue();
+        if (!Double.isFinite(spread) || spread < 0 || spread > MAX_EXTRA_SPREAD) {
+            throw VanillaDamageErrors.invalidConfig(VanillaDamageErrors.ARROWS);
+        }
+        return new ArrowRules(enabled, spread);
     }
 
     private static Map<String, Map<String, List<String>>> parseAnatomies(TomlTable config,
@@ -225,7 +246,9 @@ public final class DamagePreferences {
     }
 
     private record AttackSettings(boolean enabled, double maxExtraRatio) { }
-    private record CombatSettings(AttackSettings attack, MuscleRules muscle, StaggerRules stagger, GuardRules guard) { }
+    private record CombatSettings(AttackSettings attack, MuscleRules muscle, StaggerRules stagger, GuardRules guard,
+                                  ArrowRules arrows) { }
+    private record ArrowRules(boolean byImpact, double extraSpread) { }
     private record TargetGroups(Map<String, Map<String, List<String>>> anatomies,
                                 Map<String, Map<String, List<String>>> aims) { }
     private enum PartGrouping { DISJOINT, OVERLAPPING }
@@ -261,6 +284,16 @@ public final class DamagePreferences {
     public StaggerRules stagger() {
         // 僵直换算与 Minecraft 无关，伤害提交与 AI 预估共用同一规则。
         return stagger;
+    }
+
+    /** 箭和三叉戟按扎中的高度定部位，远程怪同时改瞄躯干中心；关掉就按攻击者权重挑、瞄准照原版。 */
+    public boolean arrowsByImpact() {
+        return arrows.byImpact();
+    }
+
+    /** 远程怪改瞄躯干中心以后散布加多少，单位和原版的散布值相同（普通难度原本是 6）。 */
+    public double extraArrowSpread() {
+        return arrows.extraSpread();
     }
 
     private static GuardRules parseGuard(TomlTable config, Map<String, Map<String, List<String>>> anatomies,
@@ -337,8 +370,19 @@ public final class DamagePreferences {
     }
 
     public Map<String, Double> weights(BodySnapshot body, String attackerId, Optional<String> aimGroup) {
+        // 不知道左右时两侧都参选。
+        return weights(body, attackerId, aimGroup, Optional.empty());
+    }
+
+    /** 知道打在哪一侧时，瞄准组里另一侧的部位不参选；躯干、头颈和不分左右的模板不受影响。 */
+    public Map<String, Double> weights(BodySnapshot body, String attackerId, Optional<String> aimGroup,
+                                       Optional<BodySide> side) {
         // 已毁部位仍可被命中；带 aim 时在实际存在的声明部位中均匀选择。
         List<String> candidates = candidates(body, aimGroup);
+        if (aimGroup.isPresent() && side.isPresent()) {
+            String otherSide = side.get().opposite().prefix;
+            candidates = candidates.stream().filter(part -> !part.startsWith(otherSide)).toList();
+        }
         if (aimGroup.isPresent()) {
             if (candidates.isEmpty()) {
                 // 目标没有该组或该组已不存在时，回到普通攻击者偏好路径。
@@ -374,6 +418,28 @@ public final class DamagePreferences {
         return weights;
     }
 
+    /** 身体的左右，按目标自己的左右手算。部位 ID 以 left_、right_ 开头的分侧。 */
+    public enum BodySide {
+        LEFT("left_"), RIGHT("right_");
+
+        private final String prefix;
+
+        BodySide(String prefix) {
+            this.prefix = prefix;
+        }
+
+        private BodySide opposite() {
+            // 只有两侧。
+            return this == LEFT ? RIGHT : LEFT;
+        }
+    }
+
+    /** 这具身体的模板是不是人形：分组里头、躯干、手臂、腿都有。按身高分部位只对人形说得通。 */
+    public boolean humanoid(BodySnapshot body) {
+        // 四足兽没有手臂组，不认识的模板没有分组。
+        return anatomies.getOrDefault(body.getTemplate().getId(), Map.of()).keySet().containsAll(HUMANOID_GROUPS);
+    }
+
     private List<String> candidates(BodySnapshot body, Optional<String> aimGroup) {
         List<String> actualParts = body.getPartStatesList().stream()
                 .map(part -> part.getId()).toList();
@@ -403,11 +469,17 @@ public final class DamagePreferences {
 
     public Optional<HealthTarget> select(BodySnapshot body, String attackerId, double roll,
                                          Optional<String> aimGroup) {
+        // 不知道左右时两侧都参选。
+        return select(body, attackerId, roll, aimGroup, Optional.empty());
+    }
+
+    public Optional<HealthTarget> select(BodySnapshot body, String attackerId, double roll,
+                                         Optional<String> aimGroup, Optional<BodySide> side) {
         // 随机数由服务端生成并注入，允许整体回归验证区间而不依赖统计碰运气。
         if (!Double.isFinite(roll) || roll < 0 || roll >= 1) {
             throw VanillaDamageErrors.invalidConfig(VanillaDamageErrors.ROLL);
         }
-        Map<String, Double> weights = weights(body, attackerId, aimGroup);
+        Map<String, Double> weights = weights(body, attackerId, aimGroup, side);
         double totalWeight = weights.values().stream().mapToDouble(Double::doubleValue).sum();
         double remaining = roll * totalWeight;
         String lastCandidate = null;

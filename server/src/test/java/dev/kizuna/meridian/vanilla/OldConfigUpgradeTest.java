@@ -1,6 +1,8 @@
 package dev.kizuna.meridian.vanilla;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import dev.kizuna.meridian.protocol.pb.BodyMessages.BodySnapshot;
@@ -47,6 +49,18 @@ public class OldConfigUpgradeTest {
         assertEquals(Set.of("chest", "abdomen", "pelvis"), preferences.weights(body, ZOMBIE, "torso").keySet());
         assertEquals(Set.of("head"), preferences.weights(body, ZOMBIE, "head").keySet());
         assertEquals(current.weights(body, ZOMBIE), preferences.weights(body, ZOMBIE));
+
+        // 旧文件没有 [arrows]，箭照新装的服按扎中的高度定部位；写了 false 就关掉，写错了不开服。
+        assertTrue(preferences.arrowsByImpact());
+        assertFalse(DamagePreferences.parse(old + "\n[arrows]\nimpact_height = false\nextra_spread = 0\n")
+                .arrowsByImpact());
+        assertEquals(current.extraArrowSpread(), preferences.extraArrowSpread(), 0);
+        assertTrue(current.extraArrowSpread() > 0);
+        for (String broken : List.of("arrows = 1\n" + old, old + "\n[arrows]\nimpact_height = 1\n",
+                old + "\n[arrows]\nimpact_height = true\nextra_spread = -1\n",
+                old + "\n[arrows]\n")) {
+            assertThrows(IllegalArgumentException.class, () -> DamagePreferences.parse(broken));
+        }
 
         // 归属和新装的服一致：上臂问臂甲，没有才轮到胸甲；前臂和手只认臂甲。
         ArmorRules fresh = DamagePreferences.parse(bundled()).armor();

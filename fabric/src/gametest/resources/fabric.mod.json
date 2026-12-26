@@ -18,6 +18,7 @@
       "dev.kizuna.meridian.vanilla.test.GuardReactionGameTest",
       "dev.kizuna.meridian.vanilla.test.BlockedAttackGameTest",
       "dev.kizuna.meridian.vanilla.test.NoAttackerAimGameTest",
+      "dev.kizuna.meridian.vanilla.test.ArrowHeightGameTest",
       "dev.kizuna.meridian.vanilla.test.PausedBodyGameTest"
     ],
     "meridian_health_host": [

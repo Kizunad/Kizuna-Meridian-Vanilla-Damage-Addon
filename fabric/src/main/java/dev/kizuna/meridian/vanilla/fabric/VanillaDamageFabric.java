@@ -68,6 +68,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.Objects;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
+import net.minecraft.world.phys.Vec3;
 
 /** 在原版护甲阶段固定部位，保留后续非护甲结算，并向身体提交一次伤害。 */
 public final class VanillaDamageFabric implements ModInitializer {
@@ -124,9 +125,30 @@ public final class VanillaDamageFabric implements ModInitializer {
                                             BodyMessages.BodySnapshot body);
     }
 
-    /** 结算成功后的固定伤害事实；完全挡住时可以没有身体变更。 */
+    /**
+     * 箭或三叉戟扎在人形身体上的那一点。
+     *
+     * @param position 飞行路线和身体碰撞箱相交的那一点，世界坐标
+     * @param flight   扎中前一刻的速度，还没弹开、没减速，世界坐标，格每刻
+     * @param bodyYaw  分左右时用的身体朝向，单位度；睡着的人仰面躺，取从床头朝床尾的方向
+     * @param down     在选中的那一组（头、躯干、手臂、腿）的一段里从上到下走了几成，0–1
+     */
+    public record ArrowImpact(Vec3 position, Vec3 flight, float bodyYaw, double down) { }
+
+    /**
+     * 结算成功后的固定伤害事实；完全挡住时可以没有身体变更。
+     * {@code impact} 只有按扎中点定部位的箭和三叉戟才有，别的伤害为空。
+     */
     public record DamageEvent(LivingEntity target, LivingEntity attacker, DamageSource source,
-                              DamageInput input, VanillaDamageBridge.CommitResult result) {
+                              DamageInput input, VanillaDamageBridge.CommitResult result,
+                              Optional<ArrowImpact> impact) {
+        private DamageEvent(LivingEntity target, DamageSource source, DamageInput input,
+                            VanillaDamageBridge.CommitResult result) {
+            // 结算和放箭在同一个调用栈里，扎中点直接取作用域里的。
+            this(target, VanillaDamageFabric.attacker(source), source, input, result,
+                    ArrowImpacts.spot(target, source).map(ArrowImpacts.Spot::impact));
+        }
+
         public boolean bodyDead() {
             return result.body().getVitality().getDead();
         }
@@ -377,15 +399,32 @@ public final class VanillaDamageFabric implements ModInitializer {
         String sourceId = source.typeHolder().unwrapKey().orElseThrow().identifier().toString();
         AttackSource attack = attackSource(source, sourceId);
         return bridge.prepare(target.getStringUUID(), sourceId, attack.attackerId(), attack.kind(),
-                        target.getRandom().nextDouble(), aimGroup(target, source, attack))
+                        target.getRandom().nextDouble(), aimGroup(target, source, attack), aimSide(target, source))
                 .flatMap(VanillaDamageBridge.PreparedHit::target)
                 .filter(HealthTarget::hasPartId)
                 .map(HealthTarget::getPartId);
     }
 
+    private static Optional<DamagePreferences.BodySide> aimSide(LivingEntity target, DamageSource source) {
+        // 左右只有箭和三叉戟量得出来；式上写了落点的只认落点选出的组，不分左右。
+        if (TechniquePlacementScope.aimedGroup(target, source).isPresent()) {
+            return Optional.empty();
+        }
+        return ArrowImpacts.spot(target, source).flatMap(ArrowImpacts.Spot::side);
+    }
+
+    /** 绑着身体、模板分得出头、躯干、手臂、腿四组的目标：玩家和各种类人。没绑身体的原版生物和四足兽不是。 */
+    static boolean humanoidBody(LivingEntity target) {
+        // 只在放箭和中箭时查一次。
+        return bridge.inspectBody(target.getStringUUID()).filter(preferences()::humanoid).isPresent();
+    }
+
     private static Optional<String> aimGroup(LivingEntity target, DamageSource source, AttackSource attack) {
-        // 式上写了落点、这一下又正套在落点里，就只在落点选出的组里挑；否则照伤害类型的瞄准组和攻击者偏好。
-        return TechniquePlacementScope.aimedGroup(target, source).or(attack::aimGroup);
+        // 式上写了落点、这一下又正套在落点里，就只在落点选出的组里挑；箭和三叉戟按扎中的那一组；
+        // 都不是才照伤害类型的瞄准组和攻击者偏好。
+        return TechniquePlacementScope.aimedGroup(target, source)
+                .or(() -> ArrowImpacts.spot(target, source).map(ArrowImpacts.Spot::group))
+                .or(attack::aimGroup);
     }
 
     public static Optional<VanillaDamageBridge.CommitResult> damageDirect(DirectDamage damage) {
@@ -470,7 +509,7 @@ public final class VanillaDamageFabric implements ModInitializer {
             var result = resolution.result();
             weapon.commitWear();
             var input = new DamageInput(kind, rawVanillaHp, dose, hit.target(), weapon.contact());
-            finishDirectDamage(new DamageEvent(target, attacker(source), source, input, result), hit,
+            finishDirectDamage(new DamageEvent(target, source, input, result), hit,
                     protectedDamageShare, resolution);
             defense.afterCommit(target, result.body());
             return result;
@@ -825,7 +864,7 @@ public final class VanillaDamageFabric implements ModInitializer {
         frame.completed = true;
         frame.weapon.commitWear();
         var input = new DamageInput(frame.kind, frame.rawDamage, 0, frame.hit.target(), frame.weapon.contact());
-        notifyDamageObservers(new DamageEvent(entity, attacker(frame.source), frame.source, input, result));
+        notifyDamageObservers(new DamageEvent(entity, frame.source, input, result));
         frame.defense.afterCommit(entity, result.body());
     }
 
@@ -847,7 +886,7 @@ public final class VanillaDamageFabric implements ModInitializer {
                         entity.getStringUUID(), sourceId, attack.kind(), boundPart.orElseThrow());
             } else {
                 prepared = bridge.prepare(entity.getStringUUID(), sourceId, attack.attackerId(), attack.kind(),
-                        entity.getRandom().nextDouble(), aimGroup(entity, source, attack));
+                        entity.getRandom().nextDouble(), aimGroup(entity, source, attack), aimSide(entity, source));
             }
             if (prepared.isEmpty()) {
                 return Optional.empty();
@@ -1077,7 +1116,7 @@ public final class VanillaDamageFabric implements ModInitializer {
             acceptAttackEffect(entity, frame);
             var input = new DamageInput(frame.kind, frame.rawDamage, damageAfterEffects,
                     frame.hit.target(), frame.weapon.contact());
-            notifyDamageObservers(new DamageEvent(entity, attacker(source), source, input, result));
+            notifyDamageObservers(new DamageEvent(entity, source, input, result));
             frame.defense.afterCommit(entity, body);
             if (!bodyDead) {
                 stagger(entity, frame.hit.staggerMillis(damageAfterEffects, frame.protectedDamageShare),

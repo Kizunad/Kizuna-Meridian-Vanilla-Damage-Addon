@@ -344,6 +344,14 @@ public final class VanillaDamageBridge {
 
     public Optional<PreparedHit> prepare(String subjectId, String sourceId, String attackerId,
                                          DamageKind kind, double roll, Optional<String> aimGroup) {
+        // 只有箭和三叉戟量得出左右，别的打法不分。
+        return prepare(subjectId, sourceId, attackerId, kind, roll, aimGroup, Optional.empty());
+    }
+
+    /** 选定了瞄准组、还知道打在身体哪一侧时用：组里另一侧的部位不参选。 */
+    public Optional<PreparedHit> prepare(String subjectId, String sourceId, String attackerId, DamageKind kind,
+                                         double roll, Optional<String> aimGroup,
+                                         Optional<DamagePreferences.BodySide> side) {
         // 护甲前确定唯一宿主与一次命中，后续减伤和身体提交都复用这一目标与版本。
         Optional<Binding> binding = inspect(subjectId);
         if (binding.isEmpty()) {
@@ -355,7 +363,7 @@ public final class VanillaDamageBridge {
             return Optional.empty();
         }
 
-        Optional<HealthTarget> target = preferences.select(body, attackerId, roll, aimGroup);
+        Optional<HealthTarget> target = preferences.select(body, attackerId, roll, aimGroup, side);
         return Optional.of(new PreparedHit(subjectId, sourceId, kind, binding.get(), target));
     }
 

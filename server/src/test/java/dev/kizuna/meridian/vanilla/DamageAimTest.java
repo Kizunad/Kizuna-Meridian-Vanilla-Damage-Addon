@@ -12,6 +12,7 @@ import dev.kizuna.meridian.core.TimeCursor;
 import dev.kizuna.meridian.core.VitalityState;
 import dev.kizuna.meridian.protocol.BodyProtobuf;
 import dev.kizuna.meridian.protocol.pb.BodyMessages;
+import dev.kizuna.meridian.vanilla.DamagePreferences.BodySide;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
@@ -25,7 +26,9 @@ import java.util.Optional;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
 
 /** 瞄准分组独立于攻击者偏好，旧配置缺节时使用随包值。 */
 public final class DamageAimTest {
@@ -68,6 +71,30 @@ public final class DamageAimTest {
         assertEquals(Map.of("chest", 1.0, "abdomen", 1.0, "pelvis", 1.0),
                 preferences.weights(body, ATTACKER, "torso"));
         assertEquals(Map.of("head", 1.0), preferences.weights(body, ATTACKER, "head"));
+    }
+
+    @Test
+    public void aKnownSideLeavesOnlyThatSidesLimbs() throws IOException {
+        // 知道打在哪一侧时，手臂和腿只选那一侧；躯干不分左右；那一侧没了就照攻击者偏好，不挪到对面。
+        DamagePreferences preferences = DamagePreferences.parse(configuration());
+        var body = body(TEMPLATE, "chest", "left_hand", "left_forearm", "right_hand", "right_foot");
+        var arms = Optional.of("arms");
+        assertEquals(Map.of("left_hand", 1.0, "left_forearm", 1.0),
+                preferences.weights(body, ATTACKER, arms, Optional.of(BodySide.LEFT)));
+        assertEquals(Map.of("right_hand", 1.0),
+                preferences.weights(body, ATTACKER, arms, Optional.of(BodySide.RIGHT)));
+        assertEquals(Map.of("chest", 1.0),
+                preferences.weights(body, ATTACKER, Optional.of("torso"), Optional.of(BodySide.LEFT)));
+        assertEquals(preferences.weights(body, ATTACKER),
+                preferences.weights(body, ATTACKER, Optional.of("legs"), Optional.of(BodySide.LEFT)));
+    }
+
+    @Test
+    public void onlyTemplatesWithAllFourGroupsAreHumanoid() throws IOException {
+        // 按身高分部位只对人形说得通；不认识的模板没有分组。
+        DamagePreferences preferences = DamagePreferences.parse(configuration());
+        assertTrue(preferences.humanoid(body(TEMPLATE, "head", "chest")));
+        assertFalse(preferences.humanoid(body("test:beast", "head", "chest")));
     }
 
     @Test
